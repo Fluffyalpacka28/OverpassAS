@@ -9608,45 +9608,49 @@ function hairSpring9(u, dt, wx, wy, wz, yaw, e) {
 }
 var HAIR9_M = [];
 var HAIR9_G = /* @__PURE__ */ new Map();
-/* the strands: one small grey picture, shared by every hairstyle there is, laid along the hair so its lines follow every wave and curl. It multiplies whatever
-   colour the hair already has */
-var STRAND9 = null;
-function strandTex9() {
-  if (STRAND9) return STRAND9;
-  const W9 = 256, H9 = 64, c = document.createElement("canvas"), x = (c.width = W9, c.height = H9, c.getContext("2d"));
-  let s = 77;
-  const R5 = () => (s = s * 16807 % 2147483647) / 2147483647;
-  x.fillStyle = "rgb(196,196,196)";
-  x.fillRect(0, 0, W9, H9);
-  /* clumps first, then single hairs over them, each wandering a little and meeting itself top and bottom */
-  for (let i = 0; i < 330; i++) {
-    const big = i < 46, a = R5() * W9, w2 = big ? 5 + R5() * 11 : 0.7 + R5() * 1.7, up = R5() < (big ? 0.5 : 0.46), k = big ? 0.07 + R5() * 0.1 : 0.16 + R5() * 0.34, am = R5() * 3.2, ph = R5() * 6.283;
-    x.strokeStyle = up ? `rgba(255,255,255,${k.toFixed(3)})` : `rgba(38,38,38,${(k * 0.95).toFixed(3)})`;
-    x.lineWidth = w2;
-    for (const o of [-W9, 0, W9]) {
-      if (o + a < -20 || o + a > W9 + 20) continue;
-      x.beginPath();
-      for (let j = -2; j <= 18; j++) {
-        const y = j / 16 * H9, X = o + a + Math.sin(j / 16 * 6.283 + ph) * am;
-        j < -1 ? x.moveTo(X, y) : x.lineTo(X, y);
-      }
-      x.stroke();
-    }
+/* One 256 x 64 strand sheet. Bake tangles, glints and tapered strand lengths
+   once. The alpha channel is cut out in the same opaque pass as the colour. */
+var STRAND9=null;
+function strandTex9(){
+  if(STRAND9) return STRAND9;
+  const w=256,h=64,data=new Uint8Array(w*h*4);
+  let seed=77;
+  const random=()=> (seed=seed*16807%2147483647)/2147483647;
+  const noise=Array.from({length:w},()=>random()*2-1);
+  const sample=(x,n,offset)=>{
+    const t=x*n/w+offset, i=Math.floor(t), f=t-i, a=noise[((i%n+n)%n+offset)&255];
+    return a+(noise[(((i+1)%n+n)%n+offset)&255]-a)*f*f*(3-2*f);
+  };
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const v=y/(h-1),t=x+4*Math.sin(v*5+0.55*Math.sin(x*Math.PI/32))+1.65*Math.sin(v*8+x*Math.PI/16);
+    const bundle=sample(t,10,12),fine=sample(t,113,63),strand=sample(t,225,19),lock=sample(t,32,122);
+    const shine=Math.max(0,1-8*Math.abs(v-.41-.09*bundle-.04*lock));
+    const light=158+37*bundle+38*lock+51*fine+48*strand+shine*(33+28*strand);
+    const edge=.91+.041*lock+.035*fine+.031*strand;
+    const k=(y*w+x)*4;
+    data[k]=data[k+1]=data[k+2]=Math.max(32,Math.min(255,light));
+    data[k+3]=Math.round(255*Math.max(0,Math.min(1,.5+(edge-v)*39)));
   }
-  const t2 = STRAND9 = new THREE12.CanvasTexture(c);
-  t2.wrapS = t2.wrapT = THREE12.RepeatWrapping;
-  t2.anisotropy = 4;
-  return t2;
+  const tex=STRAND9=new THREE12.DataTexture(data,w,h);
+  tex.wrapS=THREE12.RepeatWrapping;
+  tex.magFilter=THREE12.LinearFilter;
+  tex.minFilter=THREE12.LinearMipmapLinearFilter;
+  tex.generateMipmaps=true;
+  tex.anisotropy=4;
+  tex.needsUpdate=true;
+  return tex;
 }
-/* (1: passers-by, melted into one piece from far off, so no strands) */
-var hairMat9 = (one) => HAIR9_M[one | 0] || (HAIR9_M[one | 0] = new THREE12.MeshStandardMaterial({ vertexColors: true, ...(one | 0) === 1 ? {} : { map: strandTex9(), color: new THREE12.Color(1.32, 1.32, 1.32) }, roughness: 0.5, side: (one | 0) === 1 ? THREE12.FrontSide : THREE12.DoubleSide }));
+var hairMat9 = (one) => HAIR9_M[one] || (HAIR9_M[one] = new THREE12.MeshStandardMaterial({
+  vertexColors:true, ...(one===1?{}:{map:strandTex9(),alphaTest:0.45,color:new THREE12.Color(1.60,1.60,1.60)}),
+  roughness:0.665,side:one===1?THREE12.FrontSide:THREE12.DoubleSide
+}));
 var H9P = Math.PI;
 function hairKit(S2, o) {
   /* W: how loose each corner is; hang: 1 while we're making something that hangs; top9: where it starts to */
   const W3 = [];
   let hang = 0, top9 = 0.03;
   const UV9 = [];
-  let uv9 = [1, 1];
+  let uv9 = [1, 0.72];
   const P = [], N2 = [], C2 = [], I = [], lin = (h) => {
     const c = new THREE12.Color(h);
     return [c.r, c.g, c.b];
@@ -9666,7 +9670,12 @@ function hairKit(S2, o) {
       P.push(q[0], q[1], q[2]);
       W3.push(q[4] !== void 0 ? q[4] : hang ? Math.min(1.5, Math.max(0, (top9 - q[1]) / 0.34) ** 1.35) : 0);
       C2.push(q[3][0], q[3][1], q[3][2]);
-      if (!lo) UV9.push(i / nu * uv9[0], j / nv * uv9[1]);
+      if(!lo){
+        const u=i/nu,v=j/nv;
+        // Keep seams closed. Spread strand tips only over the last rows.
+        UV9.push(u*uv9[0]+(q[5]||0)+0.17*Math.sin(b0*0.37),
+          (q[6] ?? .035+v*.69+(uv9[1]-.725)*fr(uv9[2]||.8,1,v)));
+      }
     }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
       const k = j * w2 + i, F3 = flip ? [k, k + 1, k + w2, k + 1, k + w2 + 1, k + w2] : [k, k + w2, k + 1, k + 1, k + w2, k + w2 + 1];
@@ -9726,7 +9735,7 @@ function hairKit(S2, o) {
     cap(q = {}) {
       const nu = lo ? 32 : q.nu || 48, nv = lo ? 8 : q.nv || 12, N9 = q.N || 15, top = hat ? Math.min(q.top ?? 0.014, 5e-3) : q.top ?? 0.014, side = hat ? Math.min(q.side ?? 8e-3, 5e-3) : q.side ?? 8e-3, back = hat ? Math.min(q.back ?? side, 6e-3) : q.back ?? side, rid = q.rid ?? 2e-3, bg = q.bang, sw = q.sw || 0, curl = hat ? Math.min(q.curl || 0, 4e-3) : q.curl || 0, cn = q.cn || 1;
       hang = 0;
-      uv9 = [11, 1];
+      uv9 = [5, q.fade || q.strip || q.shave ? .735 : .969, .89];
       K.last = { top, side, back, N: N9, sw, curl };
       grid(nu, nv, (i, j, u, v) => {
         const az = (u * 2 - 1) * H9P, aa = Math.abs(az), cz = Math.cos(az), front = Math.max(0, cz);
@@ -9757,7 +9766,9 @@ function hairKit(S2, o) {
           t2 += curl * f * edge;
           c = 0.5 + 0.72 * f + 0.08 * (fine - 0.5);
         }
-        c *= 0.8 + 0.2 * edge;
+        const flow = Math.sin(az*3+v*3.2)*.036 + .052*Math.sin(az*5-1.6*v);
+        c *= (.72+.28*edge)*(.69+.31*fr(.02,.43,v))*(1+.12*Math.sin(az*7+flow*14));
+        if(!hat && top>.006) t2 += amp*edge*(.0015*Math.sin(az*9+4*v)+.0012*Math.sin(az*5-3*v));
         if (q.part) {
           const x = p[0] - q.part[0] * 0.09, w2 = bp(x, 0, 45e-4) * (aa < 1.5 ? 1 : fr(2.3, 1.5, aa)) * fr(0.03, 0.2, v);
           t2 -= (q.part[1] ?? 0.55) * (top + 2e-3) * w2;
@@ -9783,14 +9794,16 @@ function hairKit(S2, o) {
         }
         if (q.c) col3 = q.c({ az, b, v, p, lk, bald, c, aa }, col3) || col3;
         const l = Math.hypot(...p) || 1, k = 1 + Math.max(6e-4, t2) / l;
-        return [p[0] * k + ox, p[1] * k + oy, p[2] * k + oz, col3, (curl || top > 0.03) && !hat ? Math.min(0.13, Math.max(0, t2 - 8e-3) * 2) : 0];
+        return [p[0] * k + ox, p[1] * k + oy, p[2] * k + oz, col3, (curl || top > 0.03) && !hat ? Math.min(0.13, Math.max(0, t2 - 8e-3) * 2) : 0,
+          flow+sw*.54*v+(q.part ? .60*Math.tanh((p[0]-q.part[0]*.09)*40)*(1-v)*front : .14*Math.sin(az+1.5)*(1-v))+
+          (curl ? .059*Math.sin(az*7+v*16):0)];
       }, true, false);
     },
     /* the part that hangs. len: how far below the ears' level; a0: how far round to the front it starts; wave/wk; wide; flip: ends turn out; tuck: ends turn in; x: longer on one side; lay: shorter towards the front */
     fall(q = {}) {
       const CP9 = K.last || { back: 0.011 };
       hang = 1;
-      uv9 = [9, 1 + (q.len ?? 0.27) * 3];
+      uv9 = [4, .999, q.blunt ? .91 : .76];
       const nu = lo ? 26 : q.nu || 42, nv = ((lo ? 0.7 : 1) * (q.nv || (q.wave ? 16 : 10)) | 0) + (lo ? 1 : 3), zB = Math.max(0.106, -scalp(H9P, 1.45, CP9.back)[2]), a0 = q.a0 ?? 0.95, rx = F4.rx + (q.off ?? 0.013), CP = K.last || { top: 0.013, side: 0.011, back: 0.011, N: 15, sw: 0 }, N9 = q.N || 11, wk = q.wk || 62;
       /* (passers-by get melted into one piece, so theirs has an inside of its own; everybody else's is just drawn from both sides) */
       for (const inside of lo ? [false, true] : [false]) grid(nu, nv, (i, j, u, v) => {
@@ -9817,13 +9830,23 @@ function hairKit(S2, o) {
           /* never back inside the head */
           R5[0] *= w2, R5[2] *= w2;
         }
+        // Carry the crown grain down over the overlap, then let it follow the waves.
+        const blend=fr(.37,.98,up), crownV=(.28+1.34*up)/2.16;
+        const offset=5*(az/6.283185307-.5)-4*u-.17*Math.sin(P.length/3*.37-(j*(nu+1)+i)*.37);
+        R5[6]=.035+.69*(crownV*(1-blend)+v*blend)+.274*fr(q.blunt ? .91 : .76,1,v);
+        if(up<1&&!q.c){
+          const shade=.66+.3*lk+.42*bp(.3+1.34*up,.72,.17)*(.55+.45*lk);
+          R5[3]=mix(mul(HC,shade),cc,blend);
+        }
+        R5[5]=.048*Math.sin(az*4+v*4)+.035*Math.sin(az*7-v*2)+(q.wave ? .04*Math.sin(y*wk+az*2):0);
+        R5[5]=R5[5]*blend+(offset+2+.036*Math.sin(az*3+3.2*crownV)+.052*Math.sin(az*5-1.6*crownV))*(1-blend);
         return R5;
       }, false, inside);
     },
     /* rings along a curve: [x, y, z, radius]. plait: how many crossings; flat; n sides, m rings */
     tail(pts, q = {}) {
       hang = q.still ? 0 : 1;
-      uv9 = [Math.max(1, Math.round(Math.max(...pts.map((e) => e[3])) * 70)), 1 + pts.length * 0.3];
+      uv9 = [Math.max(1, Math.round(Math.max(...pts.map((e) => e[3])) * 48)), !q.col && !q.plait && pts[pts.length-1][3]<pts[0][3] ? .995 : .725, .78];
       const n = lo ? Math.min(6, q.n || 9) : q.n || 9, m = Math.max(3, (lo ? 0.6 : 1) * (q.m || (q.plait ? q.plait * 5 : 14)) | 0), at = (t2) => {
         const f = t2 * (pts.length - 1), i = Math.min(pts.length - 2, Math.floor(f)), r = f - i, g = (k, c) => pts[Math.max(0, Math.min(pts.length - 1, k))][c];
         return [0, 1, 2, 3].map((c) => 0.5 * (2 * g(i, c) + (g(i + 1, c) - g(i - 1, c)) * r + (2 * g(i - 1, c) - 5 * g(i, c) + 4 * g(i + 1, c) - g(i + 2, c)) * r * r + (3 * g(i, c) - g(i - 1, c) - 3 * g(i + 1, c) + g(i + 2, c)) * r * r * r));
@@ -9867,8 +9890,9 @@ function hairKit(S2, o) {
         if (q.helix) sh2 = 0.5 + 0.6 * (0.5 + 0.5 * Math.cos(an - ha));
         let cc = mul(base, sh2);
         if (q.c) cc = q.c(t2, cc, sh2) || cc;
+        if(q.edge && !hat) r *= .38 + .62*fr(0,.27,t2);
         const e1 = sa * r + Math.sin(ha) * hx, e2 = ca * fl * r + Math.cos(ha) * hx;
-        return [p[0] + x[0] * e1 + z[0] * e2, p[1] + x[1] * e1 + z[1] * e2, p[2] + x[2] * e1 + z[2] * e2, cc];
+        return [p[0] + x[0] * e1 + z[0] * e2, p[1] + x[1] * e1 + z[1] * e2, p[2] + x[2] * e1 + z[2] * e2, cc, .037*Math.sin(2*an+t2*5)+.06*t2];
       }, true, false);
     },
     /* one lock from the scalp: roots at (az, b), goes out along v (a list of steps), w wide */
@@ -9893,7 +9917,7 @@ function hairKit(S2, o) {
     /* a bumpy ball of curls (or a smooth one, with lines wound round it: rib) */
     puff(x, y, z, r, q = {}) {
       hang = 0;
-      uv9 = [Math.max(1, Math.round(r * 60)), 1];
+      uv9 = [Math.max(1, Math.round(r * 54)), .725];
       const [sx, sy, sz] = q.s || [1, 1, 1], nu = lo ? 10 : q.nu || 16, nv = lo ? 7 : q.nv || 10, cu = q.curl ?? 0.22;
       grid(nu, nv, (i, j, u, v) => {
         const b = v * H9P, az = u * 6.283, d = [Math.sin(az) * Math.sin(b), Math.cos(b), Math.cos(az) * Math.sin(b)];
@@ -10040,7 +10064,7 @@ H9T.mane = (K, q = {}) => {
     const y0 = tk ? -0.115 : -0.085, m = Math.max(3, Math.ceil((L + y0) / (amp ? 0.034 : 0.06)));
     for (let j = 0; j <= m; j++) {
       const t2 = j / m, y = y0 + (-L - y0) * t2, e = K.fr(0.7, 1, t2), wv = amp * Math.sin(y * wk + i * 0.8 + s * 0.6) * Math.min(1, 0.4 + t2 * 1.6);
-      P.push([s * (X(y) + wv - (q.tuck || 0) * 0.16 * e + (q.flip || 0) * 0.16 * e * e), y + (q.flip || 0) * 0.07 * e * e, Z(y) + wv * 0.35 - (q.tuck || 0) * 0.1 * e, w2 * (1 - 0.06 * f) * (j === m ? q.ends ?? (q.blunt ? 0.62 : 0.2) : 1 - (q.blunt ? 0.06 : 0.22) * e)]);
+      P.push([s * (X(y) + wv + .0045*Math.sin(y*26+r*6)*t2 - (q.tuck || 0) * 0.16 * e + (q.flip || 0) * 0.16 * e * e), y + (q.flip || 0) * 0.07 * e * e, Z(y) + wv * 0.35 - (q.tuck || 0) * 0.1 * e, w2 * (1 - 0.095 * f) * (j === m ? q.ends ?? (q.blunt ? 0.62 : 0.11) : 1 - (q.blunt ? 0.06 : 0.52) * e)]);
     }
     K.tail(P, { n: 8, m: Math.min(34, P.length * 2 + (amp ? 6 : 2)), flat: 0.36, gl: q.gl ?? 0.3, still: 0, edge: 1, nrm: (p) => [p[0] * (1 - 0.86 * K.fr(-0.05, -0.23, p[1])), 0.25 * K.fr(0.02, 0.09, p[1]), p[2] + 4e-3], c: q.c && ((t2, cc, sh2) => q.c({ u: r, v: t2, y: 0, s, c: 0.5, lk: 0.5, sh: sh2 }, cc)) });
   }
@@ -10582,7 +10606,7 @@ function hairFine(a, b, o) {
   const names = ["position", "normal", "color"], arr = names.map((k) => Array.from(a.attributes[k].array)), mo = (a.morphAttributes.position || []).map((m) => Array.from(m.array));
   arr.push(Array.from(b.attributes.color.array));
   let I = Array.from(a.index.array || a.index);
-  const P = arr[0], all = [...arr, ...mo];
+  const P = arr[0], all = [...arr, ...mo], uv=Array.from(a.attributes.uv.array);
   const wq = [0, 0], wm = [], soft = /^(ombre|roots|sunset|rainbow)$/.test(o.hp), busy = /^(leopard|check|highs|chunky|tiger|bands)$/.test(o.hp);
   let y0 = 9, y1 = -9;
   for (let i = 1; i < P.length; i += 3) y0 = Math.min(y0, P[i]), y1 = Math.max(y1, P[i]);
@@ -10599,6 +10623,7 @@ function hairFine(a, b, o) {
       let v = mid.get(k);
       if (v === void 0) {
         mid.set(k, v = P.length / 3);
+        for(let e=0;e<2;e++) uv.push((uv[2*i+e]+uv[2*j+e])*.5);
         for (const q of all) for (let e = 0; e < 3; e++) q.push((q[i * 3 + e] + q[j * 3 + e]) / 2);
       }
       return v;
@@ -10622,6 +10647,7 @@ function hairFine(a, b, o) {
   }
   const g = new THREE12.BufferGeometry();
   names.forEach((k, q) => g.setAttribute(k, new THREE12.Float32BufferAttribute(arr[q], 3)));
+  g.setAttribute("uv",new THREE12.Float32BufferAttribute(uv,2));
   g.setAttribute("cw", new THREE12.Float32BufferAttribute(arr[3], 3));
   g.setIndex(I);
   if (mo.length) {
@@ -10668,7 +10694,7 @@ function hairMesh9(S2, key2, id, o) {
   const go = g.morphAttributes.position, m = new THREE12.Mesh(g, hairMat9(o.lo ? 1 : go ? 2 : 0));
   if (go) {
     m.userData.h9 = { t: 0, x: 0, y: 0, z: 0, yaw: 0, vx: 0, vy: 0, vz: 0, a: 0, b: 0, va: 0, vb: 0, r: 0, k: id.length * 1.7 + (o.hc.charCodeAt(2) || 0), wind: o.wind ? 1 : 0 };
-    m.customDepthMaterial = HAIR9_M[3] || (HAIR9_M[3] = new THREE12.MeshDepthMaterial({ depthPacking: THREE12.RGBADepthPacking, side: THREE12.DoubleSide }));
+    m.customDepthMaterial = HAIR9_M[3] || (HAIR9_M[3] = new THREE12.MeshDepthMaterial({ map:strandTex9(),alphaTest:.45,depthPacking: THREE12.RGBADepthPacking, side: THREE12.DoubleSide }));
     m.onBeforeRender = hairTick9;
   }
   return m;
@@ -107065,7 +107091,7 @@ var fmt2 = (t2) => {
   const m = Math.floor(t2 / 60), s = t2 - m * 60;
   return `${m}:${s.toFixed(2).padStart(5, "0")}`;
 };
-var GAME_VER = "2026.12.28d";
+var GAME_VER = "2026.12.28e";
 window.__gameVer = GAME_VER;
 try {
   const sm = document.getElementById("s-menu");
