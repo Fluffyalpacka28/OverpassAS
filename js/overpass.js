@@ -102779,8 +102779,7 @@ var CELL5 = 24;
 var HOUSE2 = /* @__PURE__ */ new Set(["house", "detached", "semidetached_house", "bungalow", "terrace", "cabin", "farm", "villa", "static_caravan"]);
 var STREETS = /* @__PURE__ */ new Set(["residential", "unclassified", "living_street", "tertiary", "secondary", "service", "road"]);
 var TINTS = [2763824, 2763824, 10134187, 15263456, 2046571, 3103285, 8006178, 10134187];
-var MAX_PAPER = 420;
-var MAX_DEBRIS = 14;
+var MAIL_BURSTS=7, MAIL_BITS=24;
 var HIT_R2 = 0.45;
 var CAR_R = 1.25;
 var SH6 = null;
@@ -102810,22 +102809,15 @@ function shared4() {
   for (let i = 0; i < 7; i++) x.fillRect(72, 8 + i * 7.5, 30 + i * 17 % 20, 2);
   x.strokeStyle = "rgba(0,0,0,.12)";
   x.strokeRect(65, 0.5, 62, 63);
+  // Postmark, airmail stripe and a folded corner. Leave a gutter at the atlas seam.
+  x.fillStyle="#3c5374";
+  for(let i=0;i<6;i++)x.fillRect(3+7*i,59,4,3);
+  x.strokeStyle="#726d66";x.lineWidth=1.5;x.beginPath();x.arc(49,43,7,0,Math.PI*2);x.stroke();
+  x.fillStyle="#c0ced7";x.beginPath();x.moveTo(111,0);x.lineTo(127,16);x.lineTo(111,16);x.fill();
   const tex4 = new THREE50.CanvasTexture(cv);
   tex4.colorSpace = THREE50.SRGBColorSpace;
   tex4.anisotropy = 2;
-  const paperGeo = new THREE50.PlaneGeometry(1, 1);
-  const uvA = paperGeo.attributes.uv;
-  SH6 = {
-    one: {},
-    all: mailGeo(["post", "body", "flags"]),
-    mat: mailMat(),
-    paperGeo,
-    uvA,
-    paperMat: new THREE50.MeshBasicMaterial({ map: tex4, side: THREE50.DoubleSide, color: 15329769, transparent: true, alphaTest: 0.05 })
-  };
-  SH6.paperMat.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aKind;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvMapUv = vec2(uv.x * 0.5 + aKind * 0.5, uv.y);");
-  };
+  SH6 = {one:{}, all:mailGeo(["post","body","flags"]),mat:mailMat(),paperTex:tex4};
   return SH6;
 }
 /* one picture for everything on a mailbox: the pressed-metal body, its front, the wooden post, and eight house numbers */
@@ -102902,6 +102894,12 @@ function mailGeo(parts) {
       q("wood", [[X, a0, Z2], [X, a0, -Z2], [X, a1, -Z2], [X, a1, Z2]]);
       q("wood", [[-X, a0, -Z2], [-X, a0, Z2], [-X, a1, Z2], [-X, a1, -Z2]]);
       q("wood", [[-X, a0, -Z2], [X, a0, -Z2], [X, a0, Z2], [-X, a0, Z2]]);
+    } else if(p==="bent"){
+      // The latch gives way. Leave the flap hanging from the lower hinge.
+      const a=[-.128,1.09,.26],b=[.128,1.09,.26],c=[.123,1.01,.451],d=[-.123,1.01,.451];
+      q("front",[a,d,c,b],1);q("front",[b,c,d,a],1);
+      q("steel",[d,[-.068,.976,.525],[.068,.976,.525],c]);
+      q("wood",[[-.13,1.09,-.26],[.13,1.09,-.26],[.13,1.09,.26],[-.13,1.09,.26]]);
     } else if (p === "body" || p === "open") {
       /* over the top from one side to the other, the picture wrapped round it */
       const w2 = [[R5, y0], ...A6, [-R5, y0]], n = w2.length - 1;
@@ -102999,9 +102997,99 @@ var Mailboxes = class {
     this._s = new THREE50.Vector3();
     this._p = new THREE50.Vector3();
     this._e = new THREE50.Euler();
-    this.papers = [];
-    this.debris = [];
-    this.paperMesh = null;
+    this.bursts=[];
+    this.pool=[];this.scrapIndex=0;this.lastScrap=0;
+    this.fxTime=0;
+    this.nextBurst=0;
+  }
+  impactHeight(x,z,y){
+    const w=this.world;
+    const h=w.groundY ? w.groundY(x,z,y) : w.heightAt(x,z);
+    if(!Number.isFinite(h))return y;
+    return h+(w.surfaceLift ? w.surfaceLift(x,z,h) : 0);
+  }
+  // One reusable batch for each solid part and one for all paper and splinters.
+  initImpact(){
+    if(this.scraps)return;
+    const T=THREE50,S=shared4();
+    const batch=(parts,cy)=>{
+      const g=mailGeo(parts);
+      g.translate(0,-cy,0);
+      g.setAttribute("aI",new T.InstancedBufferAttribute(new Float32Array(MAIL_BURSTS*2),2));
+      const m=new T.InstancedMesh(g,S.mat,MAIL_BURSTS);
+      m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      m.frustumCulled=false;m.visible=false;m.count=0;
+      m.setColorAt(0,new T.Color(0xffffff));
+      this.scene.add(m);
+      return m;
+    };
+    this.shell=batch(["open","flags","bent"],1.22);
+    this.wood=batch(["post"],.49);
+    this.color=new T.Color();
+    const g=new T.InstancedBufferGeometry();
+    g.setAttribute("position",new T.Float32BufferAttribute([-.5,-.5,0,.5,-.5,0,-.5,.5,0,.5,.5,0],3));
+    g.setIndex([0,1,2,2,1,3]);
+    for(const k of ["origin","flight","style"])
+      g.setAttribute(k,new T.InstancedBufferAttribute(new Float32Array(4*MAIL_BITS*MAIL_BURSTS),4).setUsage(T.DynamicDrawUsage));
+    const mat=new T.ShaderMaterial({
+      uniforms:{...T.UniformsUtils.merge([T.UniformsLib.fog]),clock9:{value:0},letters:{value:S.paperTex}},
+      side:T.DoubleSide,fog:true,
+      vertexShader:`uniform float clock9;
+attribute vec4 origin,flight,style;
+varying vec2 vMail;
+varying vec3 vInk;
+#include <common>
+#include <fog_pars_vertex>
+#include <logdepthbuf_pars_vertex>
+void main(){
+  float age=max(0.,clock9-origin.w), t=clamp(age/flight.w,0.,1.);
+  float chip=step(1.5,style.x), ph=style.y;
+  float fade=1.-smoothstep(5.5,6.2,age);
+
+  float turn=ph+t*(2.-t)*style.z;
+  float wobble=ph+t*style.w;
+  float loose=1.-smoothstep(.76,1.,t);
+  float bank=(sin(wobble)*1.36+cos(2.*wobble)*.22+chip*turn+.75*(1.-smoothstep(.0,.22,t)))*loose;
+  vec3 p=origin.xyz;
+  p.xz+=flight.xy*mix(1.-pow(1.-t,4.8),t,chip);
+  p.y=mix(p.y,flight.z,t);
+  // The post sheds ballistic chips. Letters climb quickly and glide down more slowly.
+  float lift=mix(9.3*t*(1.-t)*(1.-t),4.*t*(1.-t),chip);
+  p.y+=lift*(.53+fract(ph*7.1)*1.68);
+  float sway=(1.-chip)*sin(3.14159*t)*.33;
+  p.xz+=vec2(sin(wobble*.52),cos(wobble*.41))*sway;
+  vec2 size=style.x<.5?vec2(.265,.162):style.x<1.5?vec2(.225,.304):vec2(.027,.15);
+  vec2 q=position.xy*size*fade;
+  float c=cos(turn),s=sin(turn);
+  p.y+=sin(bank)*q.y;
+  p.xz+=mat2(c,s,-s,c)*vec2(q.x,q.y*cos(bank));
+  vMail=vec2((position.x*.94+.5+min(style.x,1.))*.5,.5+position.y*.94);
+  vec3 ink=mix(vec3(1.,.97,.91),vec3(.86,.92,1.),fract(ph*1.71));
+  vInk=mix(ink,vec3(.58,.30,.108),chip)*(.61+.46*abs(cos(bank)));
+  vec4 mvPosition=modelViewMatrix*vec4(p,1.);
+  gl_Position=projectionMatrix*mvPosition;
+  #include <logdepthbuf_vertex>
+  #include <fog_vertex>
+}`,
+      fragmentShader:`uniform sampler2D letters;
+varying vec2 vMail;
+varying vec3 vInk;
+#include <common>
+#include <fog_pars_fragment>
+#include <logdepthbuf_pars_fragment>
+void main(){
+  #include <logdepthbuf_fragment>
+  gl_FragColor=vec4(texture2D(letters,vMail).rgb*vInk,1.);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`
+    });
+    g.instanceCount=0;
+    this.scraps=new T.Mesh(g,mat);
+    this.scraps.frustumCulled=false;
+    this.scraps.visible=false;
+    this.scene.add(this.scraps);
   }
   // ---- placing them ----
   nearestStreet(x, z) {
@@ -103048,6 +103136,19 @@ var Mailboxes = class {
       if (spots2.length >= 260) break;
     }
     if (!spots2.length) return;
+    if(!this.warming && !this.scraps){
+      this.warming=true;
+      const warm=()=>{
+        if(!this.tiles.size){this.warming=false;return;}
+        if(this.scraps)return;
+        this.initImpact();
+        if(typeof renderer!=="undefined" && renderer?.compileAsync && renderer.extensions?.has("KHR_parallel_shader_compile") && typeof camera!=="undefined" && camera){
+          renderer.compileAsync(this.scraps,camera,this.scene).catch(()=>{});
+        }
+      };
+      if(typeof requestIdleCallback==="function")requestIdleCallback(warm,{timeout:2000});
+      else setTimeout(warm,200);
+    }
     /* a whole street's worth in one go: same shape and picture, each with its own colour, number, and flag up or down */
     const S2 = shared4(), n = spots2.length, geo4 = new THREE50.BufferGeometry(), aI = new Float32Array(n * 2), c = new THREE50.Color();
     for (const k in S2.all.attributes) geo4.setAttribute(k, S2.all.attributes[k]);
@@ -103121,54 +103222,126 @@ var Mailboxes = class {
     const rec = s.rec;
     this.place(rec, s.i);
     rec.m.instanceMatrix.needsUpdate = true;
-    const sp2 = hyp2(vx, vz), box9 = mailPart("box", s.tint, s.num, s.up), bw = new THREE50.Group(), post2 = mailPart("post", "#ffffff");
-    box9.position.set(0, -1.15, 0);
-    bw.position.set(s.x, s.y + 1.15, s.z);
-    bw.rotation.y = s.yaw;
-    bw.add(box9);
-    this.scene.add(bw);
-    post2.position.set(s.x, s.y, s.z);
-    post2.rotation.y = s.yaw;
-    this.scene.add(post2);
-    const kick = Math.min(1.6, 0.5 + sp2 / 18);
-    this.debris.push({ o: bw, im: box9, vx: vx * 0.9 * kick + (Math.random() - 0.5) * 2, vy: 4 + Math.random() * 3 + sp2 * 0.12, vz: vz * 0.9 * kick + (Math.random() - 0.5) * 2, wx: (Math.random() - 0.5) * 14, wy: (Math.random() - 0.5) * 10, wz: (Math.random() - 0.5) * 14, life: 5, r: 0.15 });
-    this.debris.push({ o: post2, im: post2, vx: vx * 0.5 + (Math.random() - 0.5), vy: 2 + Math.random() * 2, vz: vz * 0.5 + (Math.random() - 0.5), wx: (Math.random() - 0.5) * 8, wy: 0, wz: (Math.random() - 0.5) * 8, life: 5, r: 0.05 });
-    while (this.debris.length > MAX_DEBRIS) this.dropDebris(this.debris.shift());
-    const n = 34 + Math.floor(Math.random() * 18);
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * 6.283, u = Math.random() * 2 - 1, k = 2.5 + Math.random() * 5;
-      this.addPaper(s.x, s.y + 1.2, s.z, Math.cos(a) * Math.sqrt(1 - u * u) * k + vx * 0.45, Math.abs(u) * k * 0.8 + 3 + Math.random() * 3, Math.sin(a) * Math.sqrt(1 - u * u) * k + vz * 0.45);
+    this.initImpact();
+    const sp2=hyp2(vx,vz), force=Math.min(1,sp2/29), angle=sp2>.01?Math.atan2(vx,vz):s.yaw,
+      dx=Math.sin(angle),dz=Math.cos(angle),slot=this.nextBurst;
+    this.nextBurst=(slot+1)%MAIL_BURSTS;
+    const burst=this.bursts[slot]||(this.bursts[slot]=this.pool[slot]||(this.pool[slot]={box:{},post:{}}));
+    burst.start=this.fxTime;
+    for(const box of [true,false]){
+      const d=box?burst.box:burst.post,side=(box?1:-1)*(.8+Math.random()*1.9),speed=box?2+force*17:1+force*8;
+      d.x=s.x;d.z=s.z;d.y=s.y+(box?1.22:.49);d.floor=s.y;
+      d.vx=dx*speed+dz*side;d.vz=dz*speed-dx*side;
+      d.vy=box?3+force*3.4:1.65+force*1.45;
+      d.yaw=box?s.yaw:angle;
+      d.roll=0;d.spin=box?(Math.random()-.5)*11:0;
+      d.pitch=0;d.omega=box?6+force*6:3.6+force*2.2;
+      d.asleep=d.hidden=false;d.sample=0;
     }
+    this.shell.setColorAt(slot,this.color.setHex(s.tint));
+    this.wood.setColorAt(slot,this.color.setHex(0xffffff));
+    this.shell.instanceColor.needsUpdate=this.wood.instanceColor.needsUpdate=true;
+    const id=this.shell.geometry.attributes.aI;
+    id.setXY(slot,s.num,s.up);id.needsUpdate=true;
+    const g=this.scraps.geometry,{origin,flight,style}=g.attributes;
+    for(let i=0;i<MAIL_BITS;i++){
+      const k=this.scrapIndex,chip=i>=19,theta=Math.random()*Math.PI*2,spread=.75+Math.random()*(chip?1.7:2.9),
+        travel=(chip?.3:.6)+force*(1.3+Math.random()*4.2),
+        x=Math.cos(theta)*spread+dx*travel,z=Math.sin(theta)*spread+dz*travel,
+        floor=this.impactHeight(s.x+x,s.z+z,s.y);
+      this.scrapIndex=(k+1)%(MAIL_BITS*MAIL_BURSTS);
+      if(k>=g.instanceCount)g.instanceCount=k+1;
+      origin.setXYZW(k,s.x,s.y+(chip?.61:1.22),s.z,this.fxTime);
+      flight.setXYZW(k,x,z,(Number.isFinite(floor)?floor:s.y)+.025+i*.0007,chip?.53+Math.random()*.39:1.85+Math.random()*1.65);
+      style.setXYZW(k,chip?2:i%3===0?1:0,Math.random()*6.28,(Math.random()-.5)*14,13+Math.random()*13);
+    }
+    for(const a of [origin,flight,style]){
+      const cap=MAIL_BITS*MAIL_BURSTS,start=(this.scrapIndex+cap-MAIL_BITS)%cap;
+      a.addUpdateRange?.(start*4,Math.min(cap-start,MAIL_BITS)*4);
+      if(start+MAIL_BITS>cap)a.addUpdateRange?.(0,this.scrapIndex*4);
+      a.needsUpdate=true;
+    }
+    this.shell.count=this.wood.count=this.bursts.length;
+    this.lastScrap=this.fxTime;
+    this.shell.visible=this.wood.visible=this.scraps.visible=true;
+    this.stepImpact(0);
     try {
       this.onSmash && this.onSmash(s, sp2, by);
     } catch {
     }
   }
-  dropDebris(d) {
-    this.scene.remove(d.o);
-    if (d.im) d.im.dispose();
-  }
-  addPaper(x, y, z, vx, vy, vz) {
-    if (!this.paperMesh) {
-      const S2 = shared4(), geo4 = S2.paperGeo.clone(), kind = new Float32Array(MAX_PAPER);
-      for (let i = 0; i < MAX_PAPER; i++) kind[i] = i % 3 === 0 ? 1 : 0;
-      geo4.setAttribute("aKind", new THREE50.InstancedBufferAttribute(kind, 1));
-      const m = new THREE50.InstancedMesh(geo4, S2.paperMat, MAX_PAPER);
-      m.frustumCulled = false;
-      m.count = 0;
-      m.name = "mailPaper";
-      this.scene.add(m);
-      this.paperMesh = m;
+  // Dumpster searches also throw individual sheets. They share the paper buffer,
+  // but do not reserve a broken mailbox or restart a previous collision.
+  addPaper(x,y,z,vx,vy,vz){
+    this.initImpact();
+    const k=this.scrapIndex,g=this.scraps.geometry,{origin,flight,style}=g.attributes;
+    this.scrapIndex=(k+1)%(MAIL_BITS*MAIL_BURSTS);
+    const dx=vx*.84,dz=vz*.84,floor=this.impactHeight(x+dx,z+dz,y-1.25);
+    origin.setXYZW(k,x,y,z,this.fxTime);
+    flight.setXYZW(k,dx,dz,floor+.037,1.45+vy*.19);
+    style.setXYZW(k,k%2,Math.random()*6.28,Math.random()*10-5,14+Math.random()*10);
+    for(const a of [origin,flight,style]){
+      a.addUpdateRange?.(k*4,4);a.needsUpdate=true;
     }
-    if (this.papers.length >= MAX_PAPER) this.papers.shift();
-    const big = Math.random() < 0.35;
-    this.papers.push({ x, y, z, vx, vy, vz, life: 7 + Math.random() * 4, spin: Math.random() * 6.28, ws: (Math.random() - 0.5) * 7, fl: Math.random() * 6.28, fs: 5 + Math.random() * 7, w: big ? 0.3 : 0.24, h: big ? 0.21 : 0.15, ground: false, sway: Math.random() * 6.28 });
+    g.instanceCount=Math.max(g.instanceCount,k+1);
+    this.lastScrap=this.fxTime;
+    this.scraps.visible=true;
   }
-  clear() {
-    for (const d of this.debris) this.dropDebris(d);
-    this.debris = [];
-    this.papers = [];
-    if (this.paperMesh) this.paperMesh.count = 0;
+  stepImpact(dt){
+    if(!this.scraps?.visible)return;
+    this.fxTime+=dt;
+    if(this.fxTime-this.lastScrap>=6.2){this.clear();return;}
+    this.scraps.material.uniforms.clock9.value=this.fxTime;
+    // No work for resting parts except their short fade.
+
+    if(!this.shell.visible)return;
+    const age=this.fxTime-this.bursts[(this.nextBurst+MAIL_BURSTS-1)%MAIL_BURSTS].start;
+    if(age>=4.6){this.shell.visible=this.wood.visible=false;return;}
+    let changed=false;
+    for(let i=0;i<this.bursts.length;i++){
+      const b=this.bursts[i],life=4.6-(this.fxTime-b.start);
+      for(let j=0;j<2;j++){
+        const d=j?b.post:b.box,m=j?this.wood:this.shell;
+        if(d.asleep && life>.42 || d.hidden)continue;
+        if(!d.asleep){
+          d.x+=d.vx*dt;d.z+=d.vz*dt;d.y+=dt*(d.vy-4.9*dt);d.vy-=9.8*dt;
+          d.pitch+=d.omega*dt;d.roll+=d.spin*dt;
+          if(j)d.pitch=Math.min(Math.PI*.5,d.pitch);
+          d.sample-=dt;
+          if(d.sample<=0){
+            const floor=this.impactHeight(d.x,d.z,d.floor);
+            if(Number.isFinite(floor))d.floor=floor;
+            d.sample=d.y>d.floor+.65?.095:.036;
+          }
+          const r=j?.066+.54*Math.abs(Math.cos(d.pitch)):.145+.093*Math.abs(Math.sin(d.pitch));
+          if(d.y<d.floor+r && d.vy<0){
+            d.y=d.floor+r;
+            d.vy*=-.31;d.vx*=.53;d.vz*=.53;d.spin*=.6;d.omega*=.64;
+            if(d.vy<.58){
+              d.asleep=true;
+              d.pitch=j?Math.PI*.5:Math.round(d.pitch/Math.PI)*Math.PI;
+              d.roll=j?0:Math.round(d.roll/(Math.PI*.5))*Math.PI*.5;
+              d.y=d.floor+(j?.093:.145);
+            }
+          }
+        }
+        this._e.set(d.pitch,d.yaw,d.roll,"YXZ");
+        this._q.setFromEuler(this._e);
+        this._m.compose(this._p.set(d.x,d.y,d.z),this._q,this._s.setScalar(Math.max(0,Math.min(1,life/.42))));
+        m.setMatrixAt(i,this._m);changed=true;
+        d.hidden=life<=0;
+      }
+    }
+    if(changed)this.shell.instanceMatrix.needsUpdate=this.wood.instanceMatrix.needsUpdate=true;
+  }
+  clear(){
+    this.bursts.length=0;this.nextBurst=0;this.fxTime=0;
+    this.scrapIndex=this.lastScrap=0;
+    if(this.scraps){
+      this.shell.visible=this.wood.visible=this.scraps.visible=false;
+      this.scraps.geometry.instanceCount=0;
+      this.scraps.material.uniforms.clock9.value=0;
+    }
   }
   // car: { x, z, y, vx, vz, speed }; returns the mailboxes it flattened this frame
   update(dt, car, on, camera2) {
@@ -103191,79 +103364,7 @@ var Mailboxes = class {
       });
       if (hits) for (const s of hits) this.smash(s, car.vx || 0, car.vz || 0, "car");
     }
-    for (let i = this.debris.length - 1; i >= 0; i--) {
-      const d = this.debris[i];
-      d.life -= dt;
-      const o = d.o;
-      if (d.life <= 0) {
-        this.dropDebris(d);
-        this.debris.splice(i, 1);
-        continue;
-      }
-      const gy = this.world.heightAt(o.position.x, o.position.z);
-      d.vy -= 9.8 * dt;
-      o.position.x += d.vx * dt;
-      o.position.y += d.vy * dt;
-      o.position.z += d.vz * dt;
-      o.rotation.x += d.wx * dt;
-      o.rotation.y += d.wy * dt;
-      o.rotation.z += d.wz * dt;
-      if (o.position.y < gy + d.r) {
-        o.position.y = gy + d.r;
-        if (d.vy < -1.5) {
-          d.vy = -d.vy * 0.3;
-        } else d.vy = 0;
-        d.vx *= 0.6;
-        d.vz *= 0.6;
-        d.wx *= 0.5;
-        d.wy *= 0.5;
-        d.wz *= 0.5;
-      }
-      if (d.life < 0.6) o.scale.setScalar(Math.max(0.01, d.life / 0.6));
-    }
-    const m = this.paperMesh;
-    if (!m) return hits;
-    if (!this.papers.length) {
-      m.count = 0;
-      return hits;
-    }
-    const cq = camera2 ? camera2.quaternion : new THREE50.Quaternion(), rz = new THREE50.Quaternion(), Z2 = this._p.set(0, 0, 1), sc2 = this._s, pos = new THREE50.Vector3();
-    let n = 0;
-    for (let i = this.papers.length - 1; i >= 0; i--) {
-      const p = this.papers[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        this.papers.splice(i, 1);
-        continue;
-      }
-      if (!p.ground) {
-        const dr = Math.exp(-dt * 2.2);
-        p.vx *= dr;
-        p.vz *= dr;
-        p.sway += dt * 2.2;
-        p.vy = Math.max(p.vy - 9.8 * dt, -1.1 - Math.sin(p.fl) * 0.3);
-        if (p.vy < 0) p.vy *= Math.exp(-dt * 1.2);
-        p.x += (p.vx + Math.sin(p.sway) * 0.9) * dt;
-        p.y += p.vy * dt;
-        p.z += (p.vz + Math.cos(p.sway * 0.8) * 0.9) * dt;
-        p.spin += p.ws * dt;
-        p.fl += p.fs * dt;
-        const gy = this.world.heightAt(p.x, p.z) + 0.03;
-        if (p.y < gy) {
-          p.y = gy;
-          p.ground = true;
-          p.life = Math.min(p.life, 3.5);
-        }
-      }
-      const fade = Math.min(1, p.life / 0.8), flip = p.ground ? 0.35 : 0.25 + 0.75 * Math.abs(Math.cos(p.fl));
-      rz.setFromAxisAngle(Z2, p.spin);
-      this._q.copy(cq).multiply(rz);
-      sc2.set(p.w * flip * fade, p.h * fade, 1);
-      this._m.compose(pos.set(p.x, p.y, p.z), this._q, sc2);
-      m.setMatrixAt(n++, this._m);
-    }
-    m.count = n;
-    m.instanceMatrix.needsUpdate = true;
+    if(dt>0)this.stepImpact(dt);
     return hits;
   }
 };
@@ -107183,7 +107284,7 @@ var fmt2 = (t2) => {
   const m = Math.floor(t2 / 60), s = t2 - m * 60;
   return `${m}:${s.toFixed(2).padStart(5, "0")}`;
 };
-var GAME_VER = "2026.12.28f";
+var GAME_VER = "2026.12.28g";
 window.__gameVer = GAME_VER;
 try {
   const sm = document.getElementById("s-menu");
