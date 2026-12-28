@@ -34206,6 +34206,18 @@ function sfxMake(name, vr, sr) {
       }
       return norm(q, 0.8);
     }
+    case "grit9": {
+      // Loose earth tumbling under the tread, with short, irregular stone impacts.
+      const bed=bp(pink(2.6),270,.72), sand=bp(white(2.6),1950,.64);
+      let grit=0,body=0;
+      for(let i=0;i<bed.length;i++){
+        if(R()<105/sr) grit+=.12+R()**3*1.6;
+        if(R()<23/sr) body+=.2+R()*.64;
+        bed[i]=bed[i]*(.64+body)+sand[i]*(.06+grit*.41);
+        grit*=1-245/sr; body*=1-31/sr;
+      }
+      return norm(loop(bed,.28),.94);
+    }
     case "squeal": {
       /* rubber grabbing and letting go, about nine hundred times a second, never quite evenly; two tyres, and the scrub under it */
       const o = buf(3);
@@ -35015,30 +35027,6 @@ var Audio2 = (() => {
     engGain.connect(engDuck || engineBus);
     engOsc1.start();
     engOsc2.start();
-    const nb = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), nd = nb.getChannelData(0);
-    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-    noiseSrc = ctx.createBufferSource();
-    noiseSrc.buffer = nb;
-    noiseSrc.loop = true;
-    noiseFilter = ctx.createBiquadFilter();
-    noiseFilter.type = "bandpass";
-    noiseFilter.frequency.value = 1800;
-    noiseFilter.Q.value = 0.8;
-    noiseGain = ctx.createGain();
-    noiseGain.gain.value = 0;
-    noiseSrc.connect(noiseFilter);
-    noiseFilter.connect(noiseGain);
-    noiseGain.connect(engDuck || engineBus);
-    noiseSrc.start();
-    squealF = ctx.createBiquadFilter();
-    squealF.type = "bandpass";
-    squealF.frequency.value = 1150;
-    squealF.Q.value = 11;
-    squealG = ctx.createGain();
-    squealG.gain.value = 0;
-    noiseSrc.connect(squealF);
-    squealF.connect(squealG);
-    squealG.connect(engDuck || engineBus);
     turboO = ctx.createOscillator();
     turboO.type = "sine";
     turboO.frequency.value = 2e3;
@@ -35298,7 +35286,7 @@ var Audio2 = (() => {
   /* ---------- the made sounds: asked for from the helper thread when they're first wanted (the everyday ones straight away), kept, and played with a
      little variety. OFF9 holds the ones you've put back to how they used to be ---------- */
   const SR9 = LITE9 > 1 ? 22050 : 32e3, B9 = {}, ASK9 = {}, WAIT9 = {}, LAST9 = {}, LP9 = {}, VAR9 = { pop9: 4, g_mg: 5, g_shot: 3, g_big: 3, blast: 3, thunder9: 2, st_hard: 8, st_grass: 7, st_wood: 8, st_snow: 6, st_wet: 6, st_stone: 7, st_tile: 8, st_carpet: 6, st_metal: 6, st_sand: 6, vo_m_ow: 3, vo_f_ow: 3, vo_m_hey: 3, vo_f_hey: 3, vo_m_huh: 3, vo_f_huh: 3, vo_m_oof: 3, vo_f_oof: 3, vo_m_gasp: 2, vo_f_gasp: 2, vo_m_lol: 3, vo_f_lol: 3, vo_m_aah: 3, vo_f_aah: 3, land9: 3, jump9: 2, swish: 2, hit_p: 4, hit_k: 3, cough9: 2, woof9: 2, meow9: 2, squawk: 2, squelch: 3, wash9: 3, pin9: 4, strike9: 3, pocket9: 2, coins: 2, chip9: 5, card9: 2, clack9: 2, hoof: 4, chain9: 3, bump9: 6, crunch9: 4, ice9: 2, scrape: 4, clunk: 2, bong9: 2 };
-  const EARLY9 = ["mallet", "eng_car", "relay_on", "relay_off", "clunk", "blow", "pop9", "squeal", "bump9", "crunch9", "st_hard", "st_grass", "st_wood", "land9", "jump9", "pad", "g_mg", "g_shot", "g_big", "blast", "wail", "yelp", "wind9", "hit_p", "swish", "wash9", "squelch", "horn_long", "horn_short", "rails", "xing", "gong", "rain9", "shore"];
+  const EARLY9 = ["mallet", "eng_car", "relay_on", "relay_off", "clunk", "blow", "pop9", "squeal", "grit9", "bump9", "crunch9", "st_hard", "st_grass", "st_wood", "land9", "jump9", "pad", "g_mg", "g_shot", "g_big", "blast", "wail", "yelp", "wind9", "hit_p", "swish", "wash9", "squelch", "horn_long", "horn_short", "rails", "xing", "gong", "rain9", "shore"];
   let OFF9 = {}, WK9 = null, DEMO9 = 0, INDEMO = false;
   try {
     OFF9 = JSON.parse(localStorage.getItem("osm.snd9") || "{}") || {};
@@ -35409,6 +35397,54 @@ var Audio2 = (() => {
       else if (t2 - H3.quiet > 4) H3.s.stop(), H3.g.disconnect(), LP9[key2] = null;
     } else H3.quiet = 0;
     return H3;
+  }
+  let tyreMode9="",tyreNext9=0;
+  function tyreSound9(s,slip,active,t2,now,dirt){
+    const sq=Math.min(1,Math.max(0,(slip-3.5)/8)), roll=Math.max(0,Math.min(1,(s-1)/19));
+    const mode=active && dirt && (roll>.01 || slip>.5) ? "grit9" :
+      active && !dirt && (use9("tyres") ? sq>.023 : slip>.1) ? (use9("tyres")?"squeal":"classic") : "";
+    if(mode===tyreMode9){
+      if(!mode || t2<tyreNext9)return;
+    }else{
+      // Transitions bypass the control tick, including crossing onto dirt or leaving the ground.
+      const old=LP9.tyre9;
+      if(old){
+        old.g.gain.setTargetAtTime(0,t2,.004);
+        old.s.stop(t2+.025);
+        old.s.onended=()=>old.g.disconnect();
+        LP9.tyre9=null;
+      }
+      if(tyreMode9==="classic"){
+        noiseGain.gain.setTargetAtTime(0,t2,.004);
+        squealG.gain.setTargetAtTime(0,t2,.004);
+        noiseSrc.stop(t2+.025);
+        const a=noiseGain,b=squealG;
+        noiseSrc.onended=()=>{a.disconnect();b.disconnect();};
+      }
+      tyreMode9=mode;
+      if(!mode)return;
+      if(mode==="classic"){
+        noiseSrc=ctx.createBufferSource();
+        noiseSrc.buffer=noiseBuf();noiseSrc.loop=true;
+        noiseFilter=ctx.createBiquadFilter();noiseFilter.type="bandpass";
+        noiseFilter.frequency.value=1800;noiseFilter.Q.value=.8;
+        squealF=ctx.createBiquadFilter();squealF.type="bandpass";squealF.Q.value=11;
+        noiseGain=ctx.createGain();squealG=ctx.createGain();
+        noiseGain.gain.value=squealG.gain.value=0;
+        noiseSrc.connect(noiseFilter).connect(noiseGain).connect(engDuck||engineBus);
+        noiseSrc.connect(squealF).connect(squealG).connect(engDuck||engineBus);
+        noiseSrc.start();
+      }
+    }
+    tyreNext9=t2+.04;
+    if(mode==="classic"){
+      noiseGain.gain.setTargetAtTime(Math.min(.1,slip*.009),t2,.06);
+      squealF.frequency.setTargetAtTime(950+sq*350+Math.sin(now*23)*60,t2,.03);
+      squealG.gain.setTargetAtTime(sq*sq*.09,t2,.05);
+    }else if(dirt){
+      const dig=Math.min(1,slip/11);
+      loop9("tyre9",mode,.047*roll+.26*dig,{r:.68+.46*roll+.22*dig,lp:1100+roll*1800+dig*4100,tc:.043,wet:0,bus:engDuck||engineBus});
+    }else loop9("tyre9",mode,sq*(.35+.65*sq)*.24,{r:.84+sq*.24+Math.min(.12,s*.0025),lp:1500+sq*6000,tc:.05,wet:.02,bus:engDuck||engineBus});
   }
   /* the engine, by kind. hz: how many cylinders fire a second */
   function eng9(R5, thr, active) {
@@ -35724,7 +35760,7 @@ var Audio2 = (() => {
       engDuck.gain.setTargetAtTime(k, t2, 0.25);
       engMuff.frequency.setTargetAtTime(k > 0.95 ? 2e4 : 250 + k * 2600, t2, 0.25);
     },
-    engine(speed, throttle, slip, active, top = 52) {
+    engine(speed, throttle, slip, active, top = 52, dirt=false) {
       if (!ctx || DEMO9 > performance.now() && !INDEMO) return GB;
       const t2 = ctx.currentTime, now = performance.now() / 1e3, dt = Math.min(0.1, Math.max(1e-3, now - (GB.last || now)));
       GB.last = now;
@@ -35779,12 +35815,7 @@ var Audio2 = (() => {
         GB.pops--;
         GB.popT = 0.06 + Math.random() * 0.16;
       }
-      const ty9 = use9("tyres");
-      noiseGain.gain.setTargetAtTime(active && !ty9 ? Math.min(0.1, slip * 9e-3) : 0, t2, 0.06);
-      const sq = active ? Math.max(0, Math.min(1, (slip - 3.5) / 8)) : 0;
-      squealF.frequency.setTargetAtTime(950 + sq * 350 + Math.sin(now * 23) * 60, t2, 0.03);
-      squealG.gain.setTargetAtTime(ty9 ? 0 : sq * sq * 0.09, t2, 0.05);
-      loop9("squeal", "squeal", ty9 ? sq * (0.35 + 0.65 * sq) * 0.24 : 0, { r: 0.84 + sq * 0.24 + Math.min(0.12, s * 25e-4), lp: 1500 + sq * 6e3, tc: 0.05, wet: 0.02, bus: engDuck || engineBus });
+      tyreSound9(s,slip,active,t2,now,dirt);
       return GB;
     },
     // under water (0..1): muffle everything; 1 = head fully under
@@ -67211,6 +67242,7 @@ var Race = class {
       if (this.started) c.update(dt);
       else c.sync(dt);
       const n2 = T3.nearest(c.x, c.z, n.idx);
+      c.raceDirt9=Math.abs(n2.lat)>T3.width*.5+.12;
       if (Math.abs(n2.lat) > T3.wall) {
         const s = Math.sign(n2.lat), i = n2.idx, over = Math.abs(n2.lat) - T3.wall;
         c.x -= T3.nx[i] * s * over;
@@ -74217,7 +74249,7 @@ var World = class {
     }
     for (let i = 0; i < n - 1; i++) {
       const own = raised(i) || raised(i + 1) || dug(i) || dug(i + 1) || L.deck[i] || L.deck[i + 1];
-      const seg = { x0: dp[i][0], z0: dp[i][1], x1: dp[i + 1][0], z1: dp[i + 1][1], hw: w2 / 2, walk: WALK.has(type), name, type, tile: t2.key, bridge: own, dug: dug(i) && dug(i + 1), y0: hs[i] + y, y1: hs[i + 1] + y, wid: wy.id, bk: o.bike ? 1 : 0, bl: BIKE_LANE(wy.tags) };
+      const seg = { x0: dp[i][0], z0: dp[i][1], x1: dp[i + 1][0], z1: dp[i + 1][1], hw: w2 / 2, walk: WALK.has(type), name, type, tile: t2.key, bridge: own, dug: dug(i) && dug(i + 1), y0: hs[i] + y, y1: hs[i + 1] + y, loose9: looseRoad9(wy.tags), wid: wy.id, bk: o.bike ? 1 : 0, bl: BIKE_LANE(wy.tags) };
       this.addCell(this.roadCells, Math.min(seg.x0, seg.x1) - seg.hw, Math.min(seg.z0, seg.z1) - seg.hw, Math.max(seg.x0, seg.x1) + seg.hw, Math.max(seg.z0, seg.z1) + seg.hw, seg, t2);
     }
   }
@@ -75229,7 +75261,7 @@ var World = class {
       if (WALK.has(type)) continue;
       const pts = densify2(wy.geom.map(([la, lo]) => this.proj(la, lo)), 6);
       for (let i = 0; i < pts.length - 1; i++) {
-        const seg = { x0: pts[i][0], z0: pts[i][1], x1: pts[i + 1][0], z1: pts[i + 1][1], hw: w2 / 2, walk: false, name: "", type, tile: t2.key, bridge: false, y0: 0, y1: 0, _pre: true, wid: wy.id };
+        const seg = { x0: pts[i][0], z0: pts[i][1], x1: pts[i + 1][0], z1: pts[i + 1][1], hw: w2 / 2, walk: false, name: "", type, tile: t2.key, bridge: false, y0: 0, y1: 0, _pre: true, loose9: looseRoad9(wy.tags), wid: wy.id };
         this.addCell(this.roadCells, Math.min(seg.x0, seg.x1) - seg.hw, Math.min(seg.z0, seg.z1) - seg.hw, Math.max(seg.x0, seg.x1) + seg.hw, Math.max(seg.z0, seg.z1) + seg.hw, seg, t2);
       }
     }
@@ -75520,7 +75552,7 @@ var World = class {
           if (bridge) sideGeos.push(wallUV(bridgeSides(dp, w2, hs, y, (a, b, h) => this.levelRoad(a, b, h, wy.id, false, -0.1)), 4));
           for (let i = 0; i < dp.length - 1; i++) {
             if (lying && (this.openAt(dp[i][0], dp[i][1]) || this.openAt(dp[i + 1][0], dp[i + 1][1]))) continue;
-            const seg = { x0: dp[i][0], z0: dp[i][1], x1: dp[i + 1][0], z1: dp[i + 1][1], hw: w2 / 2, walk: WALK.has(type), name, type, tile: t2.key, bridge, y0: hs[i] + y, y1: hs[i + 1] + y, wid: wy.id, bk: bike ? 1 : 0, bl: BIKE_LANE(tg) };
+            const seg = { x0: dp[i][0], z0: dp[i][1], x1: dp[i + 1][0], z1: dp[i + 1][1], hw: w2 / 2, walk: WALK.has(type), name, type, tile: t2.key, bridge, y0: hs[i] + y, y1: hs[i + 1] + y, loose9: looseRoad9(wy.tags), wid: wy.id, bk: bike ? 1 : 0, bl: BIKE_LANE(tg) };
             this.addCell(this.roadCells, Math.min(seg.x0, seg.x1) - seg.hw, Math.min(seg.z0, seg.z1) - seg.hw, Math.max(seg.x0, seg.x1) + seg.hw, Math.max(seg.z0, seg.z1) + seg.hw, seg, t2);
           }
         } else try {
@@ -82477,6 +82509,10 @@ var World = class {
     return null;
   }
 };
+function looseRoad9(tags){
+  const surface=tags.surface;
+  return surface ? /^(dirt|earth|ground|gravel|fine_gravel|pebblestone|unpaved|compacted|mud|sand|grass|woodchips|clay|rock|unsealed)$/i.test(surface) : tags.highway==="track" && tags.tracktype!=="grade1";
+}
 function segDist(x, z, s) {
   const ex = s.x1 - s.x0, ez = s.z1 - s.z0, l2 = ex * ex + ez * ez || 1;
   let k = ((x - s.x0) * ex + (z - s.z0) * ez) / l2;
@@ -86286,7 +86322,31 @@ var Post = class {
 
 // js/skids.js
 import * as THREE36 from "three";
-var MARKS = 640;
+var MARKS = 512;
+// Precompute one metre of tread. Red is rubber, green is a more pronounced soil impression.
+function treadMap9(){
+  const w=64,h=128, pixels=new Uint8Array(w*h*4);
+  let seed=475;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    seed=seed*16807%2147483647;
+    const x=(i+.5)/w*2-1, e=Math.abs(x), y=(j+.5)/h;
+    const edge=Math.min(1,(1-e)*5.3), noise=seed/2147483647;
+    const groove=Math.max(0,1-Math.abs(e-.42)*13);
+    const lug=Math.max(0,1-Math.abs(((y*6+.53*e+(x>0?.1:0))%1)-.5)*6);
+    const body=edge*(.76+.19*e-.28*groove+.21*(noise-.5)+.042*Math.sin(y*12.566));
+    const k=4*(j*w+i);
+    pixels[k]=Math.max(0,Math.min(255,255*body*(1-.15*lug)));
+    pixels[k+1]=Math.max(0,Math.min(255,255*body*(1-.48*lug)));
+    pixels[k+3]=255;
+  }
+  const tex=new THREE36.DataTexture(pixels,w,h);
+  tex.wrapT=THREE36.RepeatWrapping;
+  tex.generateMipmaps=true;
+  tex.minFilter=THREE36.LinearMipmapLinearFilter;
+  tex.magFilter=THREE36.LinearFilter;
+  tex.needsUpdate=true;
+  return tex;
+}
 var PUFFS = 150;
 var MARK_LIFE = 26;
 var MARK_FADE = 9;
@@ -86344,7 +86404,7 @@ var TyreFX = class {
     const now = () => (performance.now() - this.t0) / 1e3, fog = () => THREE36.UniformsUtils.merge([THREE36.UniformsLib.fog]);
     this.now = now;
     {
-      const g = new THREE36.BufferGeometry(), n = MARKS * 4, I = new Uint16Array(MARKS * 6), at = (k, s) => {
+      const g = new THREE36.BufferGeometry(), n = MARKS * 4, I = new Uint16Array(MARKS * 12), at = (k, s) => {
         const a = new THREE36.BufferAttribute(new Float32Array(n * s), s);
         a.setUsage(THREE36.DynamicDrawUsage);
         g.setAttribute(k, a);
@@ -86352,11 +86412,15 @@ var TyreFX = class {
       };
       this.mP = at("position", 3);
       this.mA = at("aM", 4);
+      this.tread=treadMap9();
       for (let i = 0; i < MARKS; i++) I.set([0, 1, 2, 1, 3, 2].map((k) => k + i * 4), i * 6);
-      for (let i = 0; i < n; i++) this.mA.array[i * 4] = -1e6;
+      // Duplicate only the indices. A wrapped ring still draws in one contiguous range.
+      I.set(I.subarray(0,MARKS*6),MARKS*6);
+      this.markCount=0;
+      g.setDrawRange(0,0);
       g.setIndex(new THREE36.BufferAttribute(I, 1));
       const m = new THREE36.ShaderMaterial({
-        uniforms: { ...fog(), uT: { value: 0 } },
+        uniforms: { ...fog(), uT: { value: 0 }, uTread:{value:this.tread} },
         fog: true,
         transparent: true,
         depthWrite: false,
@@ -86372,20 +86436,20 @@ var TyreFX = class {
 #include <logdepthbuf_pars_vertex>
 void main() {
   float age = uT - aM.x;
-  vM = vec4(aM.y * (1.0 - clamp((age - ${MARK_LIFE.toFixed(1)}) / ${MARK_FADE.toFixed(1)}, 0.0, 1.0)), aM.z, aM.w, 0.0);
+  vM = vec4(aM.y * (1.0 - clamp((age - ${MARK_LIFE.toFixed(1)}) / ${MARK_FADE.toFixed(1)}, 0.0, 1.0)), aM.z, step(0.0,aM.w), abs(aM.w)-1.0);
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
   gl_Position = vM.x > 0.0 ? projectionMatrix * mvPosition : vec4(2.0, 2.0, 2.0, 1.0);
   #include <logdepthbuf_vertex>
   #include <fog_vertex>
 }`,
-        fragmentShader: `varying vec4 vM;
+        fragmentShader: `uniform sampler2D uTread; varying vec4 vM;
 #include <common>
 #include <fog_pars_fragment>
 #include <logdepthbuf_pars_fragment>
 void main() {
   #include <logdepthbuf_fragment>
-  // darker in two bands where the tread's shoulders bite, soft at the edges
-  float e = abs(vM.y), k = smoothstep(1.0, 0.72, e) * (0.78 + 0.22 * smoothstep(0.25, 0.6, e)) * vM.x;
+  vec2 tread=texture2D(uTread,vec2(vM.y*.5+.5,vM.w)).rg;
+  float k=mix(tread.r,tread.g,vM.z)*vM.x;
   #if defined(USE_FOG) && !defined(FOG_EXP2)
     k *= 1.0 - smoothstep(fogNear + 20.0, max(fogNear + 60.0, fogFar * 0.6), vFogDepth);
   #endif
@@ -86397,11 +86461,18 @@ void main() {
       this.marks.frustumCulled = false;
       this.marks.renderOrder = 1;
       this.marks.visible = false;
-      this.marks.onBeforeRender = () => m.uniforms.uT.value = now();
-      this.marks.onAfterRender = () => {
-        if (now() > this.markEnd) this.marks.visible = false;
+      this.marks.onBeforeRender = () => {
+        const t=this.now();
+        m.uniforms.uT.value=t;
+        let start=(this.mi+MARKS-this.markCount)%MARKS;
+        while(this.markCount && t-this.mA.array[start*16]>=MARK_LIFE+MARK_FADE){
+          start=(start+1)%MARKS;
+          this.markCount--;
+        }
+        g.setDrawRange(start*6,this.markCount*6);
+        if(!this.markCount)this.marks.visible=false;
       };
-      this.markEnd = 0;
+      m.forceSinglePass=true;
       this.mi = 0;
       scene2.add(this.marks);
     }
@@ -86492,9 +86563,11 @@ void main() {
     this._c = new THREE36.Color();
   }
   clear() {
-    for (let i = 0; i < MARKS * 4; i++) this.mA.array[i * 4] = -1e6, this.mA.array[i * 4 + 1] = 0;
+    this.mi=this.markCount=0;
+    this.marks.geometry.setDrawRange(0,0);
+    this.pi=this.pN=this.pGeo.instanceCount=this.puffEnd=this.emitT=this.burnT=0;
     this.pL.array.fill(-1e6);
-    this.mA.needsUpdate = this.pL.needsUpdate = true;
+    this.pL.needsUpdate = true;
     this.marks.visible = this.smoke.visible = false;
     this.prev = [null, null];
   }
@@ -86505,16 +86578,25 @@ void main() {
     if (len < 0.05 || len > 6) return;
     const i = this.mi, t2 = this.now(), nx = -dz / len * w2 / 2, nz = dx / len * w2 / 2, y = 0.035, e = a.e, E = b.e = [b.x + nx, b.y + y, b.z + nz, b.x - nx, b.y + y, b.z - nz];
     this.mi = (this.mi + 1) % MARKS;
-    this.mP.array.set(e || [a.x + nx, a.y + y, a.z + nz, a.x - nx, a.y + y, a.z - nz], i * 12);
+    if(e)this.mP.array.set(e,i*12);
+    else{
+      this.mP.setXYZ(i*4,a.x+nx,a.y+y,a.z+nz);
+      this.mP.setXYZ(i*4+1,a.x-nx,a.y+y,a.z-nz);
+    }
     this.mP.array.set(E, i * 12 + 6);
     const d0 = a.dk == null ? 0 : a.dk;
     b.dk = dark;
     b.bt = t2;
-    this.mA.array.set([t2, Math.max(d0, 1e-3), -1, tint, t2, Math.max(d0, 1e-3), 1, tint, t2, dark, -1, tint, t2, dark, 1, tint], i * 16);
+    const d=Math.max(d0,.001), u=a.phase||0, sign=tint?1:-1, start=sign*(1+u), end=sign*(1+u+len);
+    b.phase=(u+len)%5;
+    this.mA.setXYZW(i*4,t2,d,-1,start);
+    this.mA.setXYZW(i*4+1,t2,d,1,start);
+    this.mA.setXYZW(i*4+2,t2,dark,-1,end);
+    this.mA.setXYZW(i*4+3,t2,dark,1,end);
     attrSend(this.mP, i * 12, 12);
     attrSend(this.mA, i * 16, 16);
     this.marks.visible = true;
-    this.markEnd = t2 + MARK_LIFE + MARK_FADE + 0.5;
+    if(this.markCount<MARKS)this.markCount++;
   }
   /* wait: seconds before it shows */
   puff(x, y, z, vx, vy, vz, col3, a, s0, s1, life, wait = 0) {
@@ -86537,24 +86619,33 @@ void main() {
   // ctx: { ground(x,z) -> y, slide 0..1, offroad, sand, wet 0..1, onWater, air, low }
   update(dt, car, ctx) {
     if (!car || !car.mesh || !car.mesh.userData.wheels) return;
-    const sp2 = Math.abs(car.speed), grounded = !ctx.air && !ctx.onWater, burn = ctx.burn > 0 && !ctx.air, dirt = !!ctx.offroad, slide = grounded && (!dirt || burn) ? ctx.slide : 0, rub = slide > 0.15 && (sp2 > 2.5 || burn);
+    const sp2 = Math.abs(car.speed), grounded = !ctx.air && !ctx.onWater, burn = ctx.burn > 0 && !ctx.air, dirt = !!ctx.offroad, slide = grounded ? ctx.slide : 0, rub = slide > (dirt?.24:.15) && (sp2 > 2.5 || burn);
+    if(dirt!==this.lastDirt)this.prev[0]=this.prev[1]=null;
+    this.lastDirt=dirt;
+    if(this.wheelSet!==car.mesh.userData.wheels){
+      this.prev[0]=this.prev[1]=null;
+      this.wheelSet=car.mesh.userData.wheels;
+      const rear=this.wheelSet.filter(w=>!w.front);
+      this.rearWheels=(rear.length?rear:this.wheelSet).slice(0,2);
+    }
     this.emitT -= dt;
     this.burnT = (this.burnT || 0) - dt;
     /* what the tyres are kicking up, if anything. Nothing: then there's no need to look at where the wheels are at all */
-    const kind = burn ? ctx.onWater ? "water" : dirt ? "mud" : "burn" : !grounded ? "" : slide > 0.35 && sp2 > 4 ? "slide" : dirt && sp2 > 7 ? "dust" : ctx.wet > 0.3 && sp2 > 11 ? "wet" : "", puffs = kind && this.emitT <= 0;
+    const kind = burn ? ctx.onWater ? "water" : dirt ? "mud" : "burn" : !grounded ? "" : dirt && (sp2>7 || rub) ? "dust" : !dirt && slide > 0.35 && sp2 > 4 ? "slide" : ctx.wet > 0.3 && sp2 > 11 ? "wet" : "", puffs = kind && this.emitT <= 0;
     if (!rub) this.prev[0] = this.prev[1] = null;
     if (!rub && !puffs) return;
-    const W3 = car.mesh.userData.wheels, rear = W3.filter((w2) => !w2.front), wheels = (rear.length ? rear : W3).slice(0, 2);
+    const wheels=this.rearWheels;
     for (let k = 0; k < wheels.length; k++) {
       const w2 = wheels[k];
       w2.pivot.getWorldPosition(this._v);
+      const prev=this.prev[k], dx=prev?this._v.x-prev.x:0, dz=prev?this._v.z-prev.z:0, dist=dx*dx+dz*dz;
+      const spacing=Math.abs(car.yawRate||0)>.9?.55:1.08;
+      if(!puffs && prev && dist<=spacing*spacing && !(burn && this.burnT<=0))continue;
       const gy = ctx.ground(this._v.x, this._v.z), p = { x: this._v.x, y: Number.isFinite(gy) ? gy : this._v.y - (w2.r || 0.4), z: this._v.z };
       if (rub) {
-        const prev = this.prev[k], far = prev ? hyp2(p.x - prev.x, p.z - prev.z) : 0;
-        if (!prev) this.prev[k] = p;
-        else if (far > 6) this.prev[k] = p;
-        else if (far > (Math.abs(car.yawRate || 0) > 0.9 ? 0.5 : 0.85)) {
-          this.mark(prev, p, dirt ? 0.32 : 0.25, Math.min(1, 0.35 + slide * 0.7), dirt ? 1 : 0);
+        if(!prev || dist>36 || Math.abs(p.y-prev.y)>1.6)this.prev[k]=p;
+        else if(dist>spacing*spacing){
+          this.mark(prev, p, dirt ? 0.31 : 0.24, Math.min(.94, .21 + slide * .73) * (ctx.wet>.3&&!dirt?.72:1), dirt ? 1 : 0);
           this.prev[k] = p;
         } else if (burn && this.burnT <= 0) {
           const fx = Math.sin(car.yaw) * 0.3, fz = Math.cos(car.yaw) * 0.3;
@@ -86563,19 +86654,20 @@ void main() {
       }
       if (!puffs) continue;
       const j = () => Math.random() - 0.5, bx2 = -Math.sin(car.yaw), bz = -Math.cos(car.yaw), b = ctx.burn || 0, vx = car.vx || 0, vz = car.vz || 0;
-      if (kind === "slide") this.puff(p.x + j() * 0.3, p.y + 0.4, p.z + j() * 0.3, vx * 0.3 + j() * 1.3, 0.7, vz * 0.3 + j() * 1.3, "#e9e9ec", 0.8 * Math.min(1, slide), 0.55, 3.5 + slide * 1.5, 1.5 + Math.random() * 0.8);
+      if (kind === "slide") this.puff(p.x + j() * 0.3, p.y + 0.4, p.z + j() * 0.3, vx * 0.3 + j() * 1.3, 0.7, vz * 0.3 + j() * 1.3, "#e9e9ec", 0.8 * Math.min(1, slide), 0.48, 3.0 + slide * 1.35, 1.35 + Math.random() * 0.65);
       else if (kind === "burn") this.puff(p.x + j() * 0.4, p.y + 0.4, p.z + j() * 0.4, bx2 * 2 + j() * 1.8, 0.8 + Math.random() * 0.6, bz * 2 + j() * 1.8, "#eeeef1", 0.9 * b, 0.7, 4.2 + b * 1.8, 2.1 + Math.random());
       else if (kind === "water") this.puff(p.x + bx2 * 0.6 + j() * 0.4, p.y + 0.2, p.z + bz * 0.6 + j() * 0.4, bx2 * 3 + j() * 2, 1.6 + Math.random(), bz * 3 + j() * 2, "#dfeaf2", 0.5 * b, 0.6, 2.2, 0.6 + Math.random() * 0.4);
       else if (kind === "mud") {
         this.puff(p.x + bx2 * 0.5 + j() * 0.4, p.y + 0.3, p.z + bz * 0.5 + j() * 0.4, bx2 * 4 * b + j() * 2, 1.2, bz * 4 * b + j() * 2, ctx.sand ? "#d8c08a" : "#8a7154", 0.65 * b, 0.9, 3.2, 1.3 + Math.random() * 0.6);
         if (Math.random() < 0.5) this.puff(p.x + bx2 * 0.4, p.y + 0.25, p.z + bz * 0.4, bx2 * 7 * b + j() * 3, 2.5 + Math.random() * 2, bz * 7 * b + j() * 3, "#5d4a35", 0.9, 0.18, 0.25, 0.5);
-      } else if (kind === "dust") this.puff(p.x + bx2 * 0.4 + j() * 0.4, p.y + 0.3, p.z + bz * 0.4 + j() * 0.4, vx * 0.25 + j() * 1.5, 0.9, vz * 0.25 + j() * 1.5, ctx.sand ? "#d8c08a" : "#9a8466", Math.min(0.55, (sp2 - 7) / 20 + 0.18), 0.8, 2.6 + Math.min(1.8, sp2 * 0.05), 1.1 + Math.random() * 0.6);
+      } else if (kind === "dust") this.puff(p.x + bx2 * 0.4 + j() * 0.4, p.y + 0.3, p.z + bz * 0.4 + j() * 0.4, vx * 0.25 + j() * 1.5, 0.9, vz * 0.25 + j() * 1.5, ctx.sand ? "#d8c08a" : "#9a8466", Math.min(.57,Math.max(0,sp2-7)/22+.14+slide*.24), 0.8, 2.6 + Math.min(1.8, sp2 * 0.05), 1.1 + Math.random() * 0.6);
       else this.puff(p.x + bx2 * 0.6 + j() * 0.3, p.y + 0.25, p.z + bz * 0.6 + j() * 0.3, vx * 0.4 + j() * 0.8, 0.5, vz * 0.4 + j() * 0.8, "#c8d0d8", Math.min(0.34, (sp2 - 11) / 30 * ctx.wet), 0.6, 2.3, 0.6 + Math.random() * 0.3);
     }
     if (burn && this.burnT <= 0) this.burnT = 0.3;
-    if (puffs) this.emitT = ctx.low ? 0.12 : 0.085;
+    if (puffs) this.emitT = ctx.low ? 0.15 : 0.105;
   }
   dispose() {
+    this.tread.dispose();
     for (const o of [this.marks, this.smoke]) this.scene.remove(o), o.geometry.dispose(), o.material.dispose();
   }
 };
@@ -107091,7 +107183,7 @@ var fmt2 = (t2) => {
   const m = Math.floor(t2 / 60), s = t2 - m * 60;
   return `${m}:${s.toFixed(2).padStart(5, "0")}`;
 };
-var GAME_VER = "2026.12.28e";
+var GAME_VER = "2026.12.28f";
 window.__gameVer = GAME_VER;
 try {
   const sm = document.getElementById("s-menu");
@@ -121627,6 +121719,21 @@ function burnScore(dt) {
     hudMsg(`DONUT ×${W2.burnSpins}`, 700);
   }
 }
+function tyreDirt9(p,story){
+  if(story)return p.raceDirt9 ?? !!p.offroad;
+  if(p.offroad)return true;
+  if(world.mw || !world.nearbySegs)return false;
+  let best=Infinity,dirt=false;
+  for(const seg of world.nearbySegs(p.x,p.z)){
+    if(seg.walk)continue;
+    const d=segDist(p.x,p.z,seg);
+    if(d>seg.hw+1.4 || d>=best)continue;
+    if(seg.bridge && Math.abs((seg.y0+seg.y1)*.5-(p.y||0))>2.5)continue;
+    best=d;
+    dirt=!!seg.loose9 || (d>seg.hw+.08 && !seg.walk && !seg.bridge && MAJOR.has(seg.type));
+  }
+  return dirt;
+}
 function tyreStep(dt) {
   if (world.boards) world.boards.glow(W2.lamp || 0);
   if (tyres) tyres.light = mode === "world" ? 1 - 0.7 * (W2.lamp || 0) : 1;
@@ -121637,10 +121744,12 @@ function tyreStep(dt) {
     if (inp.handbrake && sp2 > 5) slide = Math.max(slide, 0.7);
     if (inp.brake > 0.75 && sp2 > 14) slide = Math.max(slide, 0.45);
     if (inp.throttle > 0.9 && sp2 < 9 && sp2 > 0.5 && (p.prevAccel || 0) > 12) slide = Math.max(slide, 0.5);
-    const story = mode === "story" && track, ground2 = story ? (x, z) => track.heightAt(x, z) : (x, z) => world.heightAt(x, z);
+    const story = mode === "story" && track;
+    p.tyreDirt9=(sp2>1 || slide>0 || p.slip>.1) && tyreDirt9(p,story);
+    const ground2 = story ? (x,z)=>track.heightAt(x,z) : (x,z)=>weatherGround(x,z,p.y);
     const sand = story ? track.theme.props === "cacti" : false;
     if (p.burnout) slide = 1;
-    tyres.update(dt, p, { ground: ground2, slide, burn: p.burnout ? p.burnRev || 0.3 : 0, offroad: !!p.offroad, sand, wet: mode === "world" ? W2.wetK || 0 : 0, onWater: !!W2.onWater, air: !!(p.air || p.fly), low: S.quality === "low" });
+    tyres.update(dt, p, { ground: ground2, slide, burn: p.burnout ? p.burnRev || 0.3 : 0, offroad: p.tyreDirt9, sand, wet: mode === "world" ? W2.wetK || 0 : 0, onWater: !!W2.onWater, air: !!(p.air || p.fly), low: S.quality === "low" });
     burnScore(dt);
   } catch (e) {
     if (!W2.tyreFail) {
@@ -161421,7 +161530,7 @@ function frame(now) {
     }
     updateCamera(dt, player, false);
     tyreStep(paused ? 0 : dt);
-    W2.gb = Audio2.engine(player.speed, paused ? 0 : Math.max(player.input.throttle, player.nitroGas ? 1 : 0), player.slip, !paused && !isPed(player.model), (player.maxSpeed || 52) * (player.stats ? player.stats.top : 1));
+    W2.gb = Audio2.engine(player.speed, paused ? 0 : Math.max(player.input.throttle, player.nitroGas ? 1 : 0), player.air || player.fly ? 0 : player.slip, !paused && !isPed(player.model), (player.maxSpeed || 52) * (player.stats ? player.stats.top : 1), !(player.air || player.fly) && !!player.tyreDirt9);
     try {
       Audio2.setSpace(0.15);
     } catch {
@@ -162074,7 +162183,7 @@ function frame(now) {
     }
     {
       const topS = (player.maxSpeed || 52) * (player.stats ? player.stats.top : 1), bu = player.burnout ? player.burnRev || 0 : 0;
-      W2.gb = Audio2.engine(bu ? Math.max(Math.abs(player.speed), topS * (0.35 + 0.45 * bu)) : player.speed, paused ? 0 : Math.max(player.input.throttle, player.nitroGas ? 1 : 0), W2.onWater || W2.roll || player.air || player.fly || W2.wreck > 0 || W2.sink ? 0 : bu ? 14 * bu : player.slip, !paused && !W2.spawning && !isPed(player.model) && !W2.engineOff, topS);
+      W2.gb = Audio2.engine(bu ? Math.max(Math.abs(player.speed), topS * (0.35 + 0.45 * bu)) : player.speed, paused ? 0 : Math.max(player.input.throttle, player.nitroGas ? 1 : 0), W2.onWater || W2.roll || player.air || player.fly || W2.wreck > 0 || W2.sink ? 0 : bu ? 14 * bu : player.slip, !paused && !W2.spawning && !isPed(player.model) && !W2.engineOff, topS, !(W2.onWater || W2.roll || player.air || player.fly || W2.wreck > 0 || W2.sink) && !!player.tyreDirt9);
     }
     try {
       Audio2.engineDuck(engineHear());
