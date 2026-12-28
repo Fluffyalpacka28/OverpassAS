@@ -6070,6 +6070,7 @@ float dN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         this.vz = 0;
         this.yawRate = 0;
         this.axLast = 0;
+        if(this.trickBounce || this.trickHeight) clearStuntMotion(this);
         this.susp=null;
         this.ayLast=this._fyF=this._fyR=this.loadAx=this.loadAy=this.steer=0;
         this.vy = 0;
@@ -6371,36 +6372,36 @@ float dN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         this.prevAccel = axLast;
         this.sync(dt, vF, vR);
       }
+      syncPose() {
+        const m=this.mesh;
+        m.position.set(this.x,this.y||0,this.z);
+        m.rotation.set((this.pitch||0)+(this.stuntP||0),this.yaw,
+          (this.roll||0)+(this.lean||0)+(this.stunt||0)+(this.side||0),"YXZ");
+        if (this.stuntOff && this.stuntGround) {
+          const dx=this.stuntOff[0];
+          m.position.x+=dx*Math.cos(this.yaw);
+          m.position.z-=dx*Math.sin(this.yaw);
+          m.position.y+=this.stuntOff[1];
+        } else if (this.stunt || this.stuntP) {
+          // Centre minus rotated local up, including coupled pitch and bank.
+          const q=m.quaternion, twiceH=this.trickHeight ? 2*this.trickHeight : 1.5;
+          m.position.x-=twiceH*(q.x*q.y-q.w*q.z);
+          m.position.y+=twiceH*(q.x*q.x+q.z*q.z);
+          m.position.z-=twiceH*(q.y*q.z+q.w*q.x);
+          if(this.stuntGround) m.position.y+=0.2*Math.abs(Math.sin(this.stunt));
+        }
+        if(this.side) {
+          const a=this.side, px=this.sideX||0, ox=px*(1-Math.cos(a));
+          m.position.x+=ox*Math.cos(this.yaw);
+          m.position.z-=ox*Math.sin(this.yaw);
+          m.position.y-=px*Math.sin(a);
+        }
+      }
       sync(dt, vF = this.speed, vR = 0) {
         const m = this.mesh;
-        m.position.set(this.x, this.y || 0, this.z);
-        if (m.rotation.order !== "YXZ") m.rotation.order = "YXZ";
         const ln = m.userData.lean && !this.noLean ? -this.steer * Math.min(1, Math.abs(vF) / (m.userData.ped ? 7 : 18)) * m.userData.lean : 0;
         this.lean = (this.lean || 0) + (ln - (this.lean || 0)) * Math.min(1, dt * 8);
-        m.rotation.set((this.pitch || 0) + (this.stuntP || 0), this.yaw, (this.roll || 0) + this.lean + (this.stunt || 0) + (this.side || 0));
-        if (this.stunt && this.stuntOff) {
-          const sx = this.stuntOff[0];
-          m.position.x += sx * Math.cos(this.yaw);
-          m.position.z -= sx * Math.sin(this.yaw);
-          m.position.y += this.stuntOff[1];
-        } else if (this.stunt) {
-          const h = 0.75, a = this.stunt, sx = h * Math.sin(a);
-          m.position.x += sx * Math.cos(this.yaw);
-          m.position.z -= sx * Math.sin(this.yaw);
-          m.position.y += h * (1 - Math.cos(a)) + (this.stuntGround ? 0.2 * Math.abs(Math.sin(a)) : 0);
-        }
-        if (this.side) {
-          const a = this.side, px = this.sideX || 0, ox = px - px * Math.cos(a), oy = -px * Math.sin(a);
-          m.position.x += ox * Math.cos(this.yaw);
-          m.position.z -= ox * Math.sin(this.yaw);
-          m.position.y += oy;
-        }
-        if (this.stuntP) {
-          const h = 0.75, a = this.stuntP, dz = -h * Math.sin(a);
-          m.position.x += dz * Math.sin(this.yaw);
-          m.position.z += dz * Math.cos(this.yaw);
-          m.position.y += h * (1 - Math.cos(a));
-        }
+        this.syncPose();
         const { body, wheels } = m.userData;
         const H3 = m.userData.hover;
         if (H3) {
@@ -107137,7 +107138,7 @@ var fmt2 = (t2) => {
   const m = Math.floor(t2 / 60), s = t2 - m * 60;
   return `${m}:${s.toFixed(2).padStart(5, "0")}`;
 };
-var GAME_VER = "2026.12.28b";
+var GAME_VER = "2026.12.28c";
 window.__gameVer = GAME_VER;
 try {
   const sm = document.getElementById("s-menu");
@@ -107902,6 +107903,9 @@ function reflFace(f, hide) {
     });
   }
 }
+function performingStunt() {
+  return mode==="world" && !paused && !foot && !!(W2.side || player.trickLaunch || W2.roll && !W2.roll.rest);
+}
 function reflStep(dt, live) {
   const F = REFL9;
   if (!F.rt || !SKYB.rt || F.off) return;
@@ -107911,7 +107915,10 @@ function reflStep(dt, live) {
   if (live && !foot && !paused) {
     const d = hyp3(_probeP.x - F.at.x, _probeP.y - F.at.y, _probeP.z - F.at.z);
     if (!F.go && !F.left && (d > 2.5 && F.t > 0.12 || F.t > 2.5)) F.go = true, F.i = 0, F.from.copy(_probeP);
-    if (F.go && ++F.tick % ((W2.ftAvg || 0) > 1 / 52 ? 4 : 2) === 0) {
+    // Keep the previous environment between captures. Main view still updates every frame.
+    const trick=performingStunt();
+    const interval=(W2.ftAvg||0)>1/52 ? 4 : 2;
+    if (F.go && ++F.tick % (trick && F.ready ? 2*interval : interval) === 0) {
       ROOM_ON.value = 0;
       try {
         reflFace([0, 1, 4, 5][F.i], [player.mesh, cockpit && cockpit.group]);
@@ -112771,9 +112778,13 @@ function doStunt(kind, who) {
   if (W2.roll || W2.side || (W2.rollCool || 0) > 0) return false;
   const pitchy = kind === "flip" || kind === "bflip";
   const dir = kind === "flip" ? 1 : kind === "bflip" ? -1 : player.input && Math.abs(player.input.steer) > 0.2 ? -Math.sign(player.input.steer) : Math.random() < 0.5 ? 1 : -1;
+  player.trickHeight=rollBox()[1];
   if (player.fly) W2.roll = { t: 0, dur: pitchy ? 1.05 : 0.95, dir, air: true, kind };
   else {
     const vy = pitchy ? 11.1 : 10.7;
+    player.trickLaunch=vy;
+    player.trickAxis=pitchy ? 1 : 2;
+    player.trickDir=dir;
     player.air = true;
     player.vy = Math.max(player.vy || 0, vy);
     W2.roll = { t: 0, dur: 2 * vy / CAR_G * 0.92, dir, air: false, kind };
@@ -112809,6 +112820,10 @@ function doJump(who) {
   W2.jumpSafe = true;
   player.air = true;
   player.vy = Math.max(player.vy || 0, Math.sqrt(2 * CAR_G * h));
+  player.trickLaunch=player.vy;
+  player.trickAxis=0;
+  player.trickDir=1;
+  player.trickHeight=rollBox()[1];
   W2.jumpCool = 0.45;
   try {
     if (W2.onWater) Audio2.splash && Audio2.splash(true);
@@ -112840,7 +112855,12 @@ function doSide(who) {
   if (rollUnstick("side")) return true;
   if (mode !== "world" || W2.spawning || paused || W2.wreck > 0 || W2.sink || garage?.busy || W2.roll || player.air || player.fly || W2.onWater) return false;
   const st = player.input ? player.input.steer : 0, dir = Math.abs(st) > 0.2 ? Math.sign(st) : Math.random() < 0.5 ? 1 : -1;
-  W2.side = { t: 0, ph: 0, dir, hold: SIDE_HOLD, a: 0 };
+  let track=0;
+  for(const wheel of player.mesh.userData.wheels||[]) {
+    const pos=wheel.pivot?.position;
+    if(pos) track=Math.max(track,Math.abs(pos.x));
+  }
+  W2.side = { t: 0, ph: 0, dir, hold: SIDE_HOLD, a: 0, track: Math.min(1.35,track||0.82), balance:0 };
   try {
     Audio2.thud(0.3);
   } catch {
@@ -112854,7 +112874,7 @@ function sideStep(dt) {
     player.side = 0;
     return;
   }
-  const hw = 0.82, px = -S2.dir * hw, up = -Math.sign(px) * SIDE_ANG;
+  const hw = S2.track, px = -S2.dir * hw, up = -Math.sign(px) * SIDE_ANG;
   if (player.air || player.fly || W2.wreck > 0 || W2.sink || W2.onWater || W2.roll) {
     if (S2.ph < 2) {
       S2.ph = 2;
@@ -112864,20 +112884,24 @@ function sideStep(dt) {
   S2.t += dt;
   if (S2.ph === 0) {
     const k = Math.min(1, S2.t / 0.35);
-    S2.a = up * (1 - Math.pow(1 - k, 3));
+    // Ease onto the loaded tyres, crest slightly, then settle.
+    S2.a = up * k*k*(3-2*k+5.4*(1-k)*(1-k));
     if (k >= 1) {
       S2.ph = 1;
       S2.t = 0;
     }
   } else if (S2.ph === 1) {
-    S2.a = up * (1 + Math.sin(S2.t * 6.5) * 0.04 + Math.sin(S2.t * 2.3) * 0.03);
+    const load=Math.max(-1,Math.min(1,(player.ayLast||0)/12));
+    const target=load*0.048+(player.steer||0)*0.027;
+    S2.balance+=(target-S2.balance)*Math.min(1,dt*7);
+    S2.a=up*(1+0.026*Math.sin(S2.t*5.6))+S2.balance;
     if (S2.t >= S2.hold) {
       S2.ph = 2;
       S2.t = 0;
     }
   } else {
     const from = S2.from ?? (S2.from = S2.a), k = Math.min(1, S2.t / 0.22);
-    S2.a = from * (1 - k * k);
+    S2.a = from * (1 - k*k*(1.6-0.6*k));
     if (k >= 1) {
       try {
         Audio2.thud(0.75);
@@ -112889,6 +112913,7 @@ function sideStep(dt) {
         if (vr.presenting) vr.pulse(0.7, 90);
       } catch {
       }
+      if (!player.air && !player.fly && !W2.sink) stuntTouchdown(player,7,2,-S2.dir);
       W2.side = null;
       player.side = 0;
       hudMsg("TWO WHEELS", 900);
@@ -112965,18 +112990,25 @@ function physRoll(dir, speed) {
 function rollIntegrate(R5, dt) {
   const A = R5.A, B2 = R5.B, I = R5.I, g = CAR_G;
     const n = Math.max(1, Math.min(40, Math.ceil(dt / (1 / 480)))), h_ = dt / n;
-    const CX = [A, A, -A, -A], CY = [-B2, B2, B2, -B2];
-    let hitJ = 0, contact = false, slid = 0;
+    const drag=Math.exp(-h_*0.08);
+    let hitJ=0,contact=false,c=Math.cos(R5.th),sn=Math.sin(R5.th);
     for (let s2 = 0; s2 < n; s2++) {
       R5.vy -= g * h_;
-      const c = Math.cos(R5.th), sn = Math.sin(R5.th), wheelsDown = c > 0.75;
-      for (let it = 0; it < 4; it++) for (let k = 0; k < 4; k++) {
-        const ru = CX[k] * c + CY[k] * sn, ry = -CX[k] * sn + CY[k] * c;
-        if (R5.y + ry > 0.003) continue;
-        contact = true;
+      const wheelsDown=c>0.75;
+      const y0=-A*sn-B2*c, y1=-A*sn+B2*c;
+      const mask=(R5.y+y0<=0.003?1:0)|(R5.y+y1<=0.003?2:0)|(R5.y-y0<=0.003?4:0)|(R5.y-y1<=0.003?8:0);
+      if(mask) contact=true;
+      const u0=A*c-B2*sn,u1=A*c+B2*sn;
+      for(let it=0;mask && it<4;it++) {
+        let changed=false;
+        for(let bits=mask;bits;bits&=bits-1) {
+        const bit=bits&-bits;
+        const ru=bit===1?u0:bit===2?u1:bit===4?-u0:-u1;
+        const ry=bit===1?y0:bit===2?y1:bit===4?-y0:-y1;
         let vpy = R5.vy - R5.w * ru;
         if (vpy >= 0) continue;
-        const kn = 1 + ru * ru / I, tyre = CY[k] < 0 && wheelsDown;
+        changed=true;
+        const kn = 1 + ru * ru / I, tyre = (bit===1 || bit===8) && wheelsDown;
         const e = it === 0 && vpy < -1.5 ? tyre ? 0.3 : 0.22 : 0;
         const jn = -(1 + e) * vpy / kn;
         R5.vy += jn;
@@ -112991,19 +113023,20 @@ function rollIntegrate(R5, dt) {
         else if (jt < -lim) jt = -lim;
         R5.vu += jt;
         R5.w += jt * ry / I;
-        if (!tyre) slid += Math.abs(vpu) * h_;
+        }
+        if(!changed) break;
       }
       R5.y += R5.vy * h_;
       R5.th += R5.w * h_;
       /* keep the box out of the road */
-      const c2 = Math.cos(R5.th), s3 = Math.sin(R5.th);
-      let lo = 1e9;
-      for (let k = 0; k < 4; k++) lo = Math.min(lo, R5.y - CX[k] * s3 + CY[k] * c2);
-      if (lo < 0) R5.y -= lo;
+      c=Math.cos(R5.th); sn=Math.sin(R5.th);
+      const lo=R5.y-Math.abs(A*sn)-Math.abs(B2*c);
+      if(lo<0) R5.y-=lo;
       R5.lat = (R5.lat || 0) + R5.vu * h_;
-      R5.w *= Math.exp(-h_ * 0.08);
+      R5.w *= drag;
     }
-  return { hitJ, contact };
+  R5.hitJ=hitJ; R5.contact=contact;
+  return R5;
 }
 /* would this trip actually put the car over? Run the same physics ahead (a second or two) without touching anything */
 function rollWouldTip(R5) {
@@ -113098,7 +113131,8 @@ function physRollStep(R5, dt) {
   player.stunt = a;
   player.stuntP = 0;
   player.stuntGround = true;
-  player.stuntOff = [B2 * Math.sin(a), R5.y - B2 * Math.cos(a)];
+  const off=player.stuntOff || (player.stuntOff=[0,0]);
+  off[0]=B2*Math.sin(a); off[1]=R5.y-B2*Math.cos(a);
 }
 /* stuck on its side or roof: any stunt button throws the car's weight over (a real shove in the roll physics, not an animation):
    it usually lands back on its wheels, and if it doesn't, shove it again */
@@ -113270,7 +113304,41 @@ function heavyRollStep(R5, dt) {
     if (!R5.turns) hudMsg("BACK ON ALL FOUR", 900);
   }
 }
+// Smooth acceleration over the first and last fifth, constant angular velocity in between.
+function stuntTurn(t) {
+  const x=t<0.5?t:1-t;
+  const d=x<0.2 ? x*x*5*(1-2.5*x) : x-0.1;
+  return t<0.5?d*1.25:1-d*1.25;
+}
+function stuntTouchdown(p,impact,axis,dir) {
+  const body=p.mesh.userData.body;
+  if (!body || p.mesh.userData.ped || p.mesh.userData.hover || p.mesh.userData.rig) return;
+  const strength=Math.min(1,Math.max(0,impact/13));
+  if(p.sim==="real" && p.susp) {
+    if(axis===2) p.susp.rv+=dir*strength*1.05;
+    else p.susp.pv+=dir*strength*0.88;
+  }
+  p.trickBounce={body,y:body.position.y-(p.trickBounce?.body===body?p.trickBounce.offset:0),offset:0,t:0,strength};
+}
+function clearStuntMotion(p) {
+  const b=p.trickBounce;
+  if(b) b.body.position.y=b.y;
+  p.trickBounce=null;
+  p.trickLaunch=p.trickAxis=p.trickHeight=0;
+}
 function rollStep(dt) {
+  const b=player.trickBounce;
+  if(b) {
+    b.t+=dt;
+    if(b.t>=0.48 || b.body!==player.mesh.userData.body) {
+      b.body.position.y=b.y;
+      player.trickBounce=null;
+    } else {
+      const fade=1-b.t/0.48;
+      b.offset=-0.14*b.strength*Math.sin(22*b.t)*fade*fade;
+      b.body.position.y=b.y+b.offset;
+    }
+  }
   if ((W2.tumbleCool || 0) > 0) W2.tumbleCool -= dt;
   if ((W2.rollCool || 0) > 0) W2.rollCool -= dt;
   if ((W2.jumpCool || 0) > 0) W2.jumpCool -= dt;
@@ -113279,6 +113347,11 @@ function rollStep(dt) {
     player.stunt = 0;
     player.stuntP = 0;
     player.stuntGround = false;
+    if (player.trickLaunch && player.air && !player.trickAxis && !player.fly) {
+      const v=Math.max(-1,Math.min(1,player.vy/player.trickLaunch));
+      player.stuntP=-0.32*v*(1-v*v);
+    }
+    if (player.trickLaunch && (!player.air || player.fly)) player.trickLaunch=0;
     return;
   }
   if (R5.phys) {
@@ -113302,13 +113375,13 @@ function rollStep(dt) {
   R5.t += dt;
   let k = Math.min(1, R5.t / R5.dur);
   if (!R5.air && !player.air && k < 1) k = 1;
-  const e = R5.kind === "tumble" ? k : k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2, a = R5.dir * Math.PI * 2 * (R5.turns || 1) * e;
+  const e = R5.kind === "tumble" ? k : stuntTurn(k), a = R5.dir * Math.PI * 2 * (R5.turns || 1) * e;
   if (R5.kind === "flip" || R5.kind === "bflip") {
     player.stuntP = a;
     player.stunt = 0;
   } else {
     player.stunt = a;
-    player.stuntP = 0;
+    player.stuntP = R5.kind==="roll" ? -1.85*k*(1-k)*(1-2*k)*Math.min(1,4*k,4*(1-k)) : 0;
   }
   if (k >= 1 && R5.kind === "tumble") {
     player.stunt = 0;
@@ -124181,6 +124254,11 @@ function terrainStep(dt) {
         camShake = Math.min(0.5, impact * 0.03);
       }
       if (!wet && !W2.jumpSafe) fallDamage(impact);
+      if(p.trickLaunch) {
+        if(!wet) stuntTouchdown(p,impact,p.trickAxis,p.trickDir);
+        p.trickLaunch=0;
+        if(!W2.roll) p.stuntP=0;
+      }
       W2.jumpSafe = false;
     }
   } else {
@@ -124225,7 +124303,9 @@ function terrainStep(dt) {
     p.roll = F3.r + (p.heel || 0);
     plungeStep(p, dt);
   } else if (W2.float) W2.float = null;
-  p.sync(0);
+  // The driving update already posed the wheels and suspension this frame.
+  if ((p.stunt || p.stuntP || p.side || p.trickLaunch) && !p.mesh.userData.hover && !p.mesh.userData.rig && !p.mesh.userData.prop) p.syncPose();
+  else p.sync(0);
 }
 BS("46 drive on water");
 function waterDriveChanged() {
@@ -162719,7 +162799,7 @@ function frame(now) {
   }
   try {
     const live = S.refl !== "static" && S.quality === "high" && LITE9 < 2 && !renderer.xr.isPresenting && (mode === "world" || mode === "story") && !W2.spawning;
-    if (live && !foot || S.mirror !== false && !foot) reflTag(live ? 500 : 250);
+    if (live && !foot || S.mirror !== false && !foot) reflTag(performingStunt() ? (live ? 250 : 125) : live ? 500 : 250);
     _probeP.set(player.x, (player.y || 0) + 1.2, player.z);
     reflStep(dt, live);
   } catch (e) {
@@ -162751,7 +162831,10 @@ function frame(now) {
     const want = S.shadows !== "off" && LITE9 < 2;
     if (sun.castShadow !== want) sun.castShadow = want;
     const every = Math.max(S.shadows === "fast" ? 4 : 1, vr.presenting ? 4 : lowDev ? 3 : S.quality === "high" ? 1 : 2);
-    W2.shF = ((W2.shF || 0) + 1) % every;
+    // Back off only the shadow pass if the device is already missing frames.
+    const slowTrick=performingStunt() && W2.ftAvg>1/52 && !vr.presenting;
+    const cadence=slowTrick && every<4 ? every+1 : every;
+    W2.shF = ((W2.shF || 0) + 1) % cadence;
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = W2.shF === 0 && !(paused && !W2.photo) && !(foot && foot.room);
   }
