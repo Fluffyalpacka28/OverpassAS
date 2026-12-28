@@ -20353,13 +20353,13 @@ function playImpact(system, person) {
     let voiced = false;
     if (system.screamSound && typeof system.voice === "function") {
       try {
-        voiced = !!system.voice(person && person.design ? person.design.gender : "m", volume);
+        voiced = !!system.voice(voiceFor9(person), volume);
       } catch (_) {
       }
     }
     if (system.screamSound && !voiced) {
       const voice = c.createOscillator(), gain = c.createGain(), filter = c.createBiquadFilter();
-      const pitch = 430 + Math.random() * 180;
+      const pitch = voiceFor9(person)==="f"?460+Math.random()*100:205+Math.random()*75;
       voice.type = "sawtooth";
       voice.frequency.setValueAtTime(pitch * 0.85, t2);
       voice.frequency.exponentialRampToValueAtTime(pitch * 1.5, t2 + 0.07);
@@ -21000,7 +21000,7 @@ var init_people = __esm({
           if (yelled < 2 && d < 45 && Math.random() < 0.5 && typeof this.voice === "function") {
             yelled++;
             try {
-              this.voice(p.design ? p.design.gender : "m", Math.max(0.3, 1 - d / 45));
+              this.voice(voiceFor9(p), Math.max(0.3, 1 - d / 45));
             } catch (_) {
             }
           }
@@ -21346,7 +21346,7 @@ var init_people = __esm({
       } catch {
       }
       if (!p.d3) this._build3D(p), p.d3 && p.d3.g && p.d3.g.position.set(p.x, p.y + (p.d3.standH || 1.64), p.z);
-      this._hatOff(p, player2, 0.85);
+      if(Number.isFinite(p.riderYaw9)){if(p.d3)p.d3.g.rotation.y=p.riderYaw9;}else this._hatOff(p, player2, 0.85);
       const d = p.d3;
       if (!d || !d.g) return false;
       this.rags = this.rags || [];
@@ -35575,7 +35575,7 @@ var Audio2 = (() => {
       if (ctx && (l > 0 || LP9.grind)) loop9("grind", "grind9", use9("hits") ? Math.min(1, l) * 0.34 : 0, { r: 0.75 + Math.min(1, l) * 0.35, lp: 900 + l * 3e3, tc: 0.06, wet: 0.05 });
     };
     wrap("body", "moves", function(kind, v = 1) {
-      if (kind === "jump") P("jump9", { v: 0.32 * v });
+      if (kind === "jump") P("jump9", { v: 0.32 * v, r:myDriver?.look?.b==="f"?1.38:1 });
       else if (kind === "land") P("land9", { v: 0.42 * v });
       else if (kind === "kiss") P("kiss9", { v: 0.42 * v });
       else if (kind === "swing") P("swish", { v: 0.34 * v });
@@ -35591,12 +35591,13 @@ var Audio2 = (() => {
     API.step = (v = 0.25) => API.foot("wood", v);
     /* somebody making a noise that isn't a word. who: a number that's always the same for the same person, so they keep their own voice */
     API.vox = (what, g = "m", v = 0.5, who = Math.random() * 1e6) => {
-      if (ctx && use9("talk") && v > 0.02) P(`vo_${g === "f" ? "f" : "m"}_${what}`, { v, r: 0.9 + (Math.abs(who | 0) % 97) / 97 * 0.2, wet: 0.08 });
+      if ((g==="f"||g==="m")&&ctx && use9("talk") && v > 0.02) P(`vo_${g === "f" ? "f" : "m"}_${what}`, { v, r: 0.9 + (Math.abs(who | 0) % 97) / 97 * 0.2, wet: 0.08 });
     };
     /* and somebody saying actual words, in one of the voices the phone, PC or headset already has. Costs nothing, needs no internet, and it's a real voice.
        One at a time: two people shouting over each other through one robot is just noise */
     let sayT = 0, sayV = null;
     API.say = (txt, g = "m", v = 0.6, who = 1) => {
+      if(g!=="m"&&g!=="f")return false;
       const Y = window.speechSynthesis;
       if (!ctx || !use9("talk") || !(v > 0.05)) return false;
       const loud = Math.min(1, v * vol.master * vol.sfx * 1.3);
@@ -35604,11 +35605,17 @@ var Audio2 = (() => {
       try {
         if (!sayV || !sayV.length) sayV = Y.getVoices().filter((q) => /^en/i.test(q.lang));
         if (!sayV.length && !Y.getVoices().length) return false;
-        const fem = /female|samantha|zira|victoria|karen|moira|tessa|susan|hazel|jenny|aria|libby|sonia|serena|allison|ava|emma|michelle/i, men = /\bmale|david|mark|daniel|alex|fred|george|guy|ryan|james|thomas|oliver|aaron|eric|brian/i, w = Math.abs(who | 0), own = sayV.filter((q) => (g === "f" ? fem : men).test(q.name)), any = sayV.filter((q) => !(g === "f" ? men : fem).test(q.name)), L = own.length ? own : any.length ? any : sayV, u = new SpeechSynthesisUtterance(String(txt).replace(/[A-Z']{2,}/g, (q) => q.toLowerCase()).replace(/!{2,}/g, "!").slice(0, 90));
-        if (L.length) u.voice = L[w % L.length], u.lang = u.voice.lang;
-        /* the right sort of voice only needs a nudge; the wrong sort needs a proper shove */
-        const k = (w >> 3) % 11 / 10 - 0.5;
-        u.pitch = own.length ? 1 + k * 0.35 : g === "f" ? 1.32 + k * 0.3 : 0.72 + k * 0.3;
+        const fem=/\b(female|samantha|zira|victoria|karen|moira|tessa|susan|hazel|jenny|aria|libby|sonia|serena|allison|ava|emma|michelle|salli|joanna|sara|natasha|siri female)\b/i;
+        const men=/\b(male|david|mark|daniel|alex|fred|george|guy|ryan|james|thomas|oliver|aaron|eric|brian|christopher|andrew)\b/i;
+        const w=Math.abs(who|0), L=sayV.filter(q=>{
+          const name=q.name.replaceAll("_"," ");
+          return (g==="f"?fem:men).test(name)&&!(g==="f"?men:fem).test(name);
+        });
+        // Unlabelled system voices can default to the wrong speaker. Use the matching in-game vocal instead.
+        if(!L.length)return false;
+        const u=new SpeechSynthesisUtterance(String(txt).replace(/[A-Z']{2,}/g,q=>q.toLowerCase()).replace(/!{2,}/g,"!").slice(0,90));
+        u.voice=L[w%L.length];u.lang=u.voice.lang;
+        u.pitch=1+((w>>3)%11/10-.5)*.22;
         u.rate = 1.06 + ((w >> 7) % 9) / 40;
         u.volume = loud;
         Y.speak(u);
@@ -35620,7 +35627,7 @@ var Audio2 = (() => {
     };
     wrap("bong", "smoke", (v = 1) => P("bong9", { v: 0.34 * v }));
     wrap("exhale", "smoke", (v = 1) => P("breath_out", { v: 0.36 * v }));
-    wrap("cough", "smoke", (v = 1) => P("cough9", { v: 0.4 * v }));
+    wrap("cough", "smoke", (v = 1) => P("cough9", { v: 0.4 * v, r:myDriver?.look?.b==="f"?1.32:.96 }));
     wrap("woof", "animals", (v = 1) => P("woof9", { v: 0.6 * v }));
     wrap("meow", "animals", (v = 1) => P("meow9", { v: 0.42 * v }));
     wrap("squish", "animals", (v = 1) => v < 0.02 || P("squelch", { v: 0.5 * v }));
@@ -36844,7 +36851,7 @@ var Audio2 = (() => {
     // someone you hit: a scream (or a shout) in a man's or a woman's voice. g = 'f' | 'm'. Returns false if the voices aren't loaded
     scream(g = "m", v = 1) {
       if (!ctx) return false;
-      const f = g === "f", now = performance.now(), L = f ? ["scream_f1", "scream_f2", "yell_f1", "yell_f2"] : ["scream_m1", "scream_m2", "scream_m3", "yell_m1", "yell_m2"], M = this.scr9 || (this.scr9 = { t: 0, was: "" });
+      const f = g === "f", now = performance.now(), L = f ? ["yell_f1","yell_f2"] : ["scream_m2","scream_m3"], M = this.scr9 || (this.scr9 = { t: 0, was: "" });
       /* one at a time: three people hit at once used to be three recordings on top of each other */
       if (now < M.t) return true;
       const ok = L.filter((q) => has(q) && q !== M.was);
@@ -64676,7 +64683,11 @@ void main() {
   vShore = shore;
   vec4 wp = modelMatrix * vec4(position, 1.0);
   // the swell lifts and drops the surface (none at the bank, so the shoreline doesn't move)
+#ifdef SHEET9
+  vH = 0.0;
+#else
   vH = swell(wp.xz, uTime).x * uWave * (1.0 - uIce) * smoothstep(1.0, 10.0, shore);
+#endif
   wp.y += vH;
   vW = wp.xyz;
   vec4 mvPosition = viewMatrix * wp;
@@ -64892,6 +64903,51 @@ void main() {
 }`;
 /* the water comes in three weights: near (everything), far (past 340 m: one lookup, solid, no surf) and full (frozen, or with you under
    it or floating in it: the ice, the ceiling seen from below and the dry cabin, which cost the most and are hardly ever needed) */
+var SHEET9 = FRAG.slice(0,FRAG.indexOf("  // ripples of three sizes"))+`
+  // Solid ice above water. Packed fracture atlas: primary veins, hairlines, trapped air.
+  vec4 field = texture2D(uNorm, p / 31.0 + .37);
+  vec4 detail = texture2D(uNorm, p / 3.1 + .71);
+  float shore = 1.0 - smoothstep(.2, 6.5, vShore + (detail.a-.5)*1.4);
+  float frost = smoothstep(.39,.77,field.a*.74+detail.a*.26+shore*.12);
+  float snow = smoothstep(.41,.68,field.a*.7+detail.a*.3+uIceSnow*.08)*min(.96,uIceSnow*1.25);
+  float fade = 1.0-smoothstep(38.,165.,dist);
+  vec3 lightI = uAmb*.94+.06;
+  vec3 baseI = mix(vec3(.023,.082,.12),vec3(.12,.29,.35),field.a);
+  vec3 ice = mix(baseI,vec3(.62,.77,.83),frost*.78+shore*.18);
+  if(dist<165.){
+    vec2 rot = vec2(.8*p.x+.6*p.y,.8*p.y-.6*p.x);
+    vec3 seams = texture2D(uCrack,p/17.+field.xy*.003).rgb;
+    vec3 buried = texture2D(uCrack,(rot-V.xz*(.16/max(.3,V.y)))/6.9+.31).rgb;
+    float veil = fade*(1.-frost*.68);
+    ice += vec3(.28,.53,.6)*(buried.r*.27+buried.g*.16+buried.b*.7)*veil;
+    float veins = clamp(seams.r*(.42+field.a*.55)+seams.g*.48,0.,1.);
+    ice = mix(ice,vec3(.84,.95,1.),veins*veil);
+    ice += (detail.a-.5)*vec3(.07,.09,.11)*fade;
+  }
+  ice = mix(ice,vec3(.91,.955,1.)*(.92+.13*detail.a),snow)*lightI;
+  vec2 slope=(detail.xy-.5)*(.029+.056*frost)*fade+(field.xy-.5)*.021;
+  vec3 normalI=normalize(vec3(slope.x,1.,slope.y));
+  vec3 reflected=reflect(-V,normalI);
+  float f=1.-clamp(dot(normalI,V),0.,1.);
+  float gloss=(1.-snow)*(.96-.68*frost);
+  vec3 skyI=mix(uSkyHor,uSkyTop,clamp(abs(reflected.y)*1.4+.04,0.,1.));
+  ice=mix(ice,skyI,(.095+.87*f*f*f*f*f)*gloss);
+  float shine=max(0.,dot(reflected,uSunDir));
+  float glitter=smoothstep(.78,.94,detail.a)*fade*(.26*frost+.34*snow);
+  ice+=uSunCol*smoothstep(-.04,.12,uSunDir.y)*(gloss*(exp2((shine-1.)*380.)*2.+.13*exp2((shine-1.)*32.))+glitter);
+  if(uHoleN>.5){
+    float hole,rim,glow;
+    iceHoles(p,detail.a,hole,rim,glow);
+    vec3 water=mix(vec3(.014,.068,.092)*lightI,skyI,.09+.64*f*f)+.045*detail.a*lightI;
+    ice=mix(ice,water,hole);
+    ice=mix(ice,vec3(.84,.93,1.)*lightI,rim*.9)+vec3(1.,.42,.1)*glow*2.2;
+  }
+  gl_FragColor=vec4(ice,smoothstep(0.,.46,vShore));
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}
+`;
 var WMATS = {};
 function waterMaterial(kind = "full") {
   if (WMATS[kind]) return WMATS[kind];
@@ -64901,7 +64957,7 @@ function waterMaterial(kind = "full") {
   } catch (e) {
     U.uCrack.value = U.uNorm.value;
   }
-  const far = kind === "far", m = WMATS[kind] = new THREE19.ShaderMaterial({ uniforms: THREE19.UniformsUtils.merge([THREE19.UniformsLib.fog, {}]), defines: kind === "full" ? { FULL: 1 } : far ? { FAR: 1 } : {}, vertexShader: VERT, fragmentShader: FRAG, fog: true, transparent: !far, depthWrite: true, side: kind === "full" ? THREE19.DoubleSide : THREE19.FrontSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+  const far = kind === "far", m = WMATS[kind] = new THREE19.ShaderMaterial({ uniforms: THREE19.UniformsUtils.merge([THREE19.UniformsLib.fog, {}]), defines: kind==="sheet"?{FULL:1,SHEET9:1}:kind === "full" ? { FULL: 1 } : far ? { FAR: 1 } : {}, vertexShader: VERT, fragmentShader: kind==="sheet"?SHEET9:FRAG, fog: true, transparent: !far, depthWrite: true, side: kind === "full" ? THREE19.DoubleSide : THREE19.FrontSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   Object.assign(m.uniforms, U);
   return m;
 }
@@ -73286,7 +73342,9 @@ var World = class {
   // which weight of water each square of it needs from here (a few times a second)
   waterLod(cam, under) {
     const now = performance.now(), all = under || waterNeedsAll() || this.water.inside(cam.x, cam.z) && cam.y < this.elev.at(cam.x, cam.z) + 0.6;
-    if (all === this._wAll && now - (this._wT || 0) < 250) return;
+    const sheet=U.uIce.value>=.985&&!under&&U.uCabOn.value<.5&&!(this.water.inside(cam.x,cam.z)&&cam.y<this.elev.at(cam.x,cam.z)+.15);
+    if (sheet===this._sheet9&&all === this._wAll && now - (this._wT || 0) < 250) return;
+    this._sheet9=sheet;
     this._wAll = all;
     this._wT = now;
     let any = false;
@@ -73294,7 +73352,7 @@ var World = class {
       if (!ch.water) continue;
       any = true;
       const x0 = ch.i * TILE, z0 = ch.j * TILE, dx = Math.max(0, x0 - cam.x, cam.x - x0 - TILE), dz = Math.max(0, z0 - cam.z, cam.z - z0 - TILE), d = hyp3(dx, dz, cam.y - this.elev.at(Math.max(x0, Math.min(x0 + TILE, cam.x)), Math.max(z0, Math.min(z0 + TILE, cam.z))));
-      const m = waterMaterial(LITE9 > 1 && !under ? "far" : all ? "full" : d > (ch.wFar ? 335 : 350) ? "far" : "near");
+      const m = waterMaterial(sheet?"sheet":LITE9 > 1 && !under && U.uIce.value<.001 ? "far" : all ? "full" : d > (ch.wFar ? 335 : 350) ? "far" : "near");
       ch.wFar = !all && d > (ch.wFar ? 335 : 350);
       if (ch.water.material !== m) ch.water.material = m;
     }
@@ -89204,7 +89262,7 @@ var Net = class {
         }
       } else if (d.t === "ne" && this.players.has(c.peer) && d.e && typeof d.e === "object") {
         const e = d.e;
-        if (/^(car|ped|hit|deer|bird|sq)$/.test(e.k) && Number.isFinite(+e.id)) this.onEvent("npcev", { k: e.k, id: +e.id, c: Math.max(0, Math.min(60, +e.c || 0)), v: cleanV3(e.v), from: c.peer });
+        if (/^(car|ped|hit|aim|deer|bird|sq)$/.test(e.k) && Number.isFinite(+e.id)) this.onEvent("npcev", { k: e.k, id: +e.id, c: Math.max(0, Math.min(60, +e.c || 0)), v: cleanV3(e.v), from: c.peer });
       } else if (d.t === "chat") {
         const from = this.players.get(c.peer)?.name, msg = String(d.msg).slice(0, 120);
         this.broadcast({ t: "chat", from, msg });
@@ -107323,7 +107381,7 @@ var fmt2 = (t2) => {
   const m = Math.floor(t2 / 60), s = t2 - m * 60;
   return `${m}:${s.toFixed(2).padStart(5, "0")}`;
 };
-var GAME_VER = "2026.12.28h";
+var GAME_VER = "2026.12.28i";
 window.__gameVer = GAME_VER;
 try {
   const sm = document.getElementById("s-menu");
@@ -109060,6 +109118,7 @@ try {
 try {
   /* a car through the crowd is a scream. A bang down the road is mostly people catching their breath */
   pedestrians.voice = (g, v) => {
+    if(g!=="m"&&g!=="f")return true;
     const q = Math.max(0.3, v || 1);
     if (q < 0.75 && Audio2.vox && Math.random() < 0.7) return Audio2.vox(Math.random() < 0.6 ? "gasp" : "aah", g, q * 0.6), true;
     return Audio2.scream ? Audio2.scream(g, q) : false;
@@ -110464,10 +110523,11 @@ function motoPick() {
 }
 function makeRiderCar(kind, col3, mb9 = "bike") {
   const ped = kind !== "moto", car = new Car(col3, ped ? (kind === "scooter" ? "scoot" : "cycle") + "+b" + pedCode(pedRandom(kind === "scooter" ? "scoot" : "cycle")) : mb9);
+  car.riderLook9=PPL.randomLook();
   if (ped) {
     car.model = kind === "scooter" ? "scoot" : "cycle";
     try {
-      const d = buildDriver(PPL.randomLook(), { stand: true, fast: true, crowd: true });
+      const d = buildDriver(car.riderLook9, { stand: true, fast: true, crowd: true });
       d.g.name = "npc-rider";
       pedRide(d, car, 0, 0);
       personLod(d, 99);
@@ -110489,20 +110549,16 @@ function riderKnock(a, closing, mine = true) {
   a.ownerDown = true;
   a.fallen = { t: 0, vx: (player.vx || 0) * 0.55 + car.vx * 0.3, vz: (player.vz || 0) * 0.55 + car.vz * 0.3, side };
   a.speed = 0;
-  /* whoever was riding comes off as a ragdoll */
-  let look = null;
-  if (car.rider3) {
-    car.rider3.g.visible = false;
-    look = car.rider3.look || null;
-  }
-  if (car.drv3) car.drv3.g.visible = false, car.drv3.gone = 1;
+  const rider=car.rider3||car.drv3, look=car.riderLook9||rider?.look;
+  if(rider){rider.g.visible=false;rider.gone=1;}
+  else {const sprite=car.mesh.getObjectByName("npc-driver");if(sprite)sprite.visible=false;}
   try {
-    pedestrians._ragdoll({ x: car.x, z: car.z, y: car.y || 0, look: look || PPL.randomLook(), dog: null }, { vx: (player.vx || 0) * 0.9 + car.vx * 0.2, vz: (player.vz || 0) * 0.9 + car.vz * 0.2 });
+    pedestrians._ragdoll({ x: car.x, z: car.z, y: car.y || 0, look, dog: null, riderYaw9:car.yaw }, { vx: (player.vx || 0) * 0.9 + car.vx * 0.2, vz: (player.vz || 0) * 0.9 + car.vz * 0.2 });
   } catch {
   }
   try {
     Audio2.thud(Math.min(1.2, closing / 10));
-    pedestrians.voice && pedestrians.voice(Math.random() < 0.5 ? "m" : "f", 1);
+    if(look?.b)pedestrians.voice?.(look.b,1);
   } catch {
   }
   if (mine) {
@@ -110544,7 +110600,7 @@ function driverDue(car, d) {
 function trafficDriver(car) {
   const model2 = car.mesh.userData.model || car.model, cfg = cockpitFor(model2);
   if (cfg && !NO_DRIVER.has(model2)) try {
-    const old = !isBike(model2) && DRV_POOL.length > 5 ? DRV_POOL.splice(Math.random() * DRV_POOL.length | 0, 1)[0] : null, d = old || buildDriver(PPL.randomLook(), { crowd: true, fast: true, bike: isBike(model2) });
+    const old = !car.riderKind && !isBike(model2) && DRV_POOL.length > 5 ? DRV_POOL.splice(Math.random() * DRV_POOL.length | 0, 1)[0] : null, d = old || buildDriver(car.riderLook9||PPL.randomLook(), { crowd: true, fast: true, bike: isBike(model2) });
     d.g.name = "npc-driver";
     d.g.rotation.set(0, 0, 0);
     d.g.visible = true;
@@ -125470,7 +125526,7 @@ function lifePunch(p, n, dmg, V, v, quiet) {
     n.wait = 0;
   }
   n.scare = run ? 8 : 0;
-  pedestrians._say({ x: n.x, y: n.sp.position.y, z: n.z, sprite: null }, run ? T3 === "chill" ? "chill" : "chicken" : T3 === "chill" ? "tough" : T3);
+  pedestrians._say({ x: n.x, y: n.sp.position.y, z: n.z, sp:n.sp, seed:n.seed, sprite: null }, run ? T3 === "chill" ? "chill" : "chicken" : T3 === "chill" ? "tough" : T3);
   return { ko: false };
 }
 /* off they go down the concourse: the same ragdoll as outside, kept in by the walls and landing on the room's floor */
@@ -125711,7 +125767,7 @@ try {
     if (p.sprite) W2.pops[W2.pops.length - 1].p = p;
     /* they say it out loud, in their own voice, quieter the further off they are */
     try {
-      const me = foot || player, d = hyp2(p.x - me.x, p.z - me.z), v = Math.max(0, 1 - d / 26), g = p.design ? p.design.gender : "m", w = Math.abs(p.seed | 0);
+      const me = foot || player, d = hyp2(p.x - me.x, p.z - me.z), v = Math.max(0, 1 - d / 26), g = voiceFor9(p), w = Math.abs(p.seed | 0);
       if (!Audio2.say(txt, g, v, w)) Audio2.vox({ chicken: "aah", chill: "huh", tough: "hey", hothead: "hey", quit: "ow", done: "huh" }[k] || "hey", g, v * 0.6, w);
     } catch {
     }
@@ -131633,6 +131689,7 @@ var OFF_CAP = [0, 2, 3, 4, 5, 6];
 var offPt = { x: 0, z: 0 };
 function offMake(kind, seed2) {
   let o = offPool[kind].pop();
+  if(o)o.aimCool9=0;
   if (!o) {
     const sw = kind === "swat";
     const q = ownerSprite(seed2, (L) => {
@@ -131896,7 +131953,7 @@ function offStep(dt) {
   const me = foot || player, now = performance.now(), sp2 = foot ? foot.sp || 0 : Math.abs(player.speed || 0), myY = foot ? foot.y : player.y || 0;
   const can = !ride?.riding && !(W2.wreck > 0) && !(W2.downT > 0) && !police.air && !W2.flight && (foot ? !foot.tram && !foot.room && !foot.swim : !inBoat() && !player.fly && !W2.onWater && !W2.dive);
   /* keeping still with nothing pointed at anyone: that's giving yourself up */
-  const shot = W2.footShotAt && now - W2.footShotAt < 2500, mark = !!(W2.lock && (offs.includes(W2.lock.key) || police.cops.includes(W2.lock.key))), fight = foot ? !!(foot.mel || shot || footAiming()) : !!(W2.carShotAt && now - W2.carShotAt < 2500) || mark && n > 1;
+  const shot = W2.footShotAt && now - W2.footShotAt < 2500, mark = foot ? !!notice9.ready&&offs.includes(notice9.ready) : !!(W2.lock && (offs.includes(W2.lock.key) || police.cops.includes(W2.lock.key))), fight = foot ? !!(foot.mel || shot || footAiming()) : !!(W2.carShotAt && now - W2.carShotAt < 2500) || mark && n > 1;
   W2.calmT = sp2 < (foot ? 0.7 : 1.8) && !fight ? (W2.calmT || 0) + dt : 0;
   const hostile = n >= 4 || (n === 3 || police.hot > 0) && W2.calmT < 1.4 || mark && fight && n > 1;
   if (fight && n > 1) police.hot = Math.max(police.hot || 0, 5);
@@ -134013,27 +134070,127 @@ function aimYaw() {
   }
   return foot.body ?? foot.yaw;
 }
-function threatStep(dt, now) {
-  const w2 = foot && footWeapon(), gun = w2 && !w2.melee && !w2.bomb && !foot.down;
-  let aimed = null, best = 0.75;
-  const aiming = gun && (vr.presenting ? !!(vrGun && W2.vrGunDir && Math.abs(W2.vrGunDir.y) < 0.6 && vrGun.position.y > (foot.y || 0) + 1) : !!(touchKeys.fAtk || keys.KeyJ || keys.Enter || performance.now() - (W2.footShotAt || 0) < 3500));
-  if (aiming) {
-    const h = aimYaw();
-    for (const ck of clerks.values()) {
-      if (ck.fight || ck.down) continue;
-      const sp2 = ck.sp.position, dx = sp2.x - foot.x, dz = sp2.z - foot.z, d = hyp2(dx, dz);
-      if (d > 11 || d < 0.3 || Math.abs(sp2.y - (foot.y || 0)) > 3) continue;
-      if (ck.p.shop && ck.p.shop.room && foot.room !== ck.p) continue;
-      let da = Math.atan2(dx, dz) - h;
-      da = Math.atan2(Math.sin(da), Math.cos(da));
-      if (Math.abs(da) > 1.2) continue;
-      const side = Math.abs(Math.sin(da)) * d;
-      if (side < best) {
-        best = side;
-        aimed = ck;
-      }
+// One short dwell per intended target. Sample the view only while a weapon is raised.
+const notice9={dir:new THREE76.Vector3(),next:0,who:null,since:0,last:0,ready:null};
+function voiceFor9(p){
+  const pu=p?.sp?.userData?.pu;
+  return p?.d3?.look?.b||p?.look?.b||pu?.look?.b||p?.design?.gender||p?.b||null;
+}
+function seesThreat9(p,x,y,z,yaw,me,range){
+  const dx=me.x-x,dz=me.z-z,d=hyp2(dx,dz),dy=me.y+(me.jy||0)-(me.crouch||0)-y;
+  if(d<.15||d>range||Math.abs(dy)>3+d*.4||!Number.isFinite(yaw))return false;
+  if(dx*Math.sin(yaw)+dz*Math.cos(yaw)<d*(d<3?.1:.38))return false;
+  if(me===foot&&bushBetween9(x,z))return false;
+  if(me===foot&&foot.room?.kind==="den")return denSees9(foot.room,x,z,me.x,me.z,foot.sneak);
+  // Indoor buildings are solid polygons to the outdoor collision system.
+  const room=me===foot&&foot.room;
+  if(room?.shop){
+    const cs=Math.cos(room.yaw),sn=Math.sin(room.yaw);
+    const lx=(x-room.x)*cs-(z-room.z)*sn,lz=(x-room.x)*sn+(z-room.z)*cs;
+    const ux=dx*cs-dz*sn,uz=dx*sn+dz*cs;
+    for(const [wx,wz,w,h] of room.shop.walls||[]){
+      // Segment versus an interior partition in room coordinates.
+      if(Math.abs(lx+ux*.5-wx)>(w+Math.abs(ux))*.5||Math.abs(lz+uz*.5-wz)>(h+Math.abs(uz))*.5)continue;
+      if(Math.abs((lx-wx)*uz-(lz-wz)*ux)<=(w*Math.abs(uz)+h*Math.abs(ux))*.5)return false;
+    }
+    return true;
+  }
+  const steps=Math.ceil(d/.65);
+  for(let i=1;i<steps;i++){
+    const k=i/steps;
+    if(world.collide(x+dx*k,z+dz*k,.06,y+1.53+(dy-.15)*k))return false;
+  }
+  return true;
+}
+function pedFacing9(p){
+  const s=p.seg;
+  return p.d3?.g.rotation.y??(s?Math.atan2((s.x1-s.x0)*p.dir,(s.z1-s.z0)*p.dir):p.yaw);
+}
+function reactPed9(p,me,by,now){
+  if(!p.seg||p.foe||p.stun>0||p.panic>0||p.aimCool9>now||p.mat?.opacity<.4)return;
+  const d=hyp2(p.x-me.x,p.z-me.z),k=pedestrians.temper(p);
+  const angry=k==="hothead"&&d<32||k==="tough"&&d<10&&(p.hp??40)>15;
+  p.aimCool9=now+12000;
+  if(p.mid!=null)net.npcEvent({k:"aim",id:p.mid});
+  else{
+    p.errand=null;
+    if(p.mat)p.mat.opacity=1;
+    if(angry){
+      p.fyaw=Math.atan2(me.x-p.x,me.z-p.z);
+      p.foe={id:by,t:0,cd:.55,wind:0};
+    }else{
+      pedestrians._unfight(p,true);
+      p.dir=(p.x-me.x)*(p.seg.x1-p.seg.x0)+(p.z-me.z)*(p.seg.z1-p.seg.z0)>=0?1:-1;
     }
   }
+  responseLine9(p,k,angry);
+}
+function responseLine9(p,k,angry){
+  const line=angry?(k==="hothead"?"YOU WANT A FIGHT?!":"PUT THAT DOWN!"):(k==="chicken"?"DON'T SHOOT!":"I'M LEAVING!");
+  pedestrians.onSay?.(p,line,angry?k:"chicken");
+}
+function aimNotice9(now,active){
+  const a=notice9;
+  if(!active||paused||!foot||mode!=="world"||W2.spawning){a.who=a.ready=null;a.next=0;return null;}
+  if(now<a.next)return a.ready;
+  a.next=now+95;a.ready=null;
+  const lock=!vr.presenting&&W2.lock?lockNow()?.t?.ref:null;
+  const c=vr.presenting?vrGun.position:camera.position,v=vr.presenting?W2.vrGunDir:camera.getWorldDirection(a.dir);
+  let best=60,who=null,kind,x,y,z,face;
+  function consider(q,type,pos,yaw,r=.38){
+    if(lock&&q!==lock||!pos||q.down||q.st==="down"||q.st==="sleep"||q.st==="stun")return;
+    const dx=pos.x-c.x,dz=pos.z-c.z,dy=pos.y+1.1-c.y;
+    const t=dx*v.x+dy*v.y+dz*v.z;
+    if(t<.1||t>=best)return;
+    const side=dx*v.z-dz*v.x,vertical=dy-v.y*t;
+    if(!lock&&(Math.abs(side)>r+.006*t||vertical<-.78||vertical>1.15))return;
+    best=t;who=q;kind=type;x=pos.x;y=pos.y;z=pos.z;face=yaw;
+  }
+  if(!foot.room){
+    for(const p of pedestrians.people)if(p.mat?.opacity!==0)consider(p,"ped",p,pedFacing9(p));
+    for(const o of owners)if(o.mood!=="down"&&o.mood!=="getin")consider(o,"owner",o,o.sp.userData.pu?.yaw);
+    for(const o of offs)consider(o,"off",o,o.sp?.userData.pu?.yaw??o.face);
+    for(const b of W2.traffic)if(!b.fallen&&!b.disabled&&!b.hold)consider(b,"driver",b.car,b.car.yaw,b.car.riderKind ? .38 : .8);
+  }
+  const air=airOf();
+  if(air?.airport.life)for(const n of air.airport.life.ppl){
+    if(!n.gone&&n.sp.visible&&Math.abs(n.sp.position.y-foot.y)<2.2)consider(n,"indoor",n.sp.position,n.sp.userData.pu?.yaw??n.face);
+  }
+  for(const ck of clerks.values())if(!ck.fight&&(!foot.room||foot.room===ck.p)&&(!ck.p.shop?.room||foot.room===ck.p))consider(ck,"clerk",ck.sp.position,ck.sp.userData.pu?.yaw??ck.p.yaw);
+  if(W2.denOcc&&!W2.denOcc.nest&&W2.denOcc.p===foot.room)for(const o of W2.denOcc.list)consider(o,"den",o,o.sp.userData.pu?.yaw??o.face);
+  const far=kind==="clerk"?11:kind==="den"?12:kind==="driver"?20:kind==="off"?45:32;
+  if(!who||!seesThreat9(who,x,y,z,face,foot,sight9(far,kind==="off"))){a.who=null;return null;}
+  if(a.who!==who||now-a.last>350){a.who=who;a.since=now;}
+  a.last=now;
+  if(now-a.since<150+best*6)return null;
+  a.ready=who;
+  if(kind==="ped")reactPed9(who,foot,"me",now);
+  else if(kind==="indoor"&&!(who.aimCool9>now)&&!who.fight&&!who.scare&&!who.stun){
+    const k=pedestrians.temper(who),angry=(k==="hothead"||k==="tough"&&best<11)&&best<14;
+    who.aimCool9=now+12000;
+    if(angry)who.fight={t:0,cd:.55};
+    else{
+      who.scare=9;
+      if(!who.staff&&!air.airport.life.net){who.path=[lifeExit(air,who)];who.run=who.gone=true;who.wait=0;}
+    }
+    responseLine9({x,y,z,sp:who.sp,seed:who.seed},k,angry);
+  }
+  else if(kind==="owner"&&!(who.aimCool9>now)){
+    who.aimCool9=now+12000;
+    if(!who.tough){who.mood="flee";who.fx=x-foot.x;who.fz=z-foot.z;who.t=who.grab=0;}
+    responseLine9(who,who.tough?"tough":"chicken",who.tough);
+  }
+  else if(kind==="driver"&&!W2.mirror){who.scared=Math.max(who.scared||0,6);who.yieldT=who.shaken=0;}
+  else if(kind==="off"&&S.police&&!(who.aimCool9>now)){
+    who.aimCool9=now+8000;police.footSee=true;police.raise(2,12);police.hot=Math.max(police.hot||0,5);
+  }
+  return who;
+}
+
+function threatStep(dt, now) {
+  const w2 = foot && footWeapon(), gun = w2 && !w2.melee && !w2.bomb && !foot.down;
+  const aiming=gun&&(vr.presenting?!!(vrGun&&W2.vrGunDir&&vrGun.position.y>foot.y+1):gunReady9()&&(aimHeld9()||W2.lock||touchKeys.fAtk||keys.KeyJ||keys.Enter||foot.gunT>0));
+  const aimed=aimNotice9(now,aiming);
   for (const ck of clerks.values()) {
     if (ck.down) continue;
     if (ck.fight) {
@@ -134073,6 +134230,7 @@ function threatStep(dt, now) {
       continue;
     }
     ck.reactAt = now;
+    const voice9=voiceFor9(ck);if(voice9)Audio2.vox?.("gasp",voice9,.55,ck.p.x|0);
     const r = Math.random(), den = ck.p.kind === "den";
     if (r < (den ? 0.62 : 0.8)) {
       ck.scared = 10;
@@ -135634,11 +135792,11 @@ function denOccStep(dt) {
   for (const o of D.list) {
     o.t += dt;
     const P = o.sp.userData.pu, dx = foot.x - o.x, dz = foot.z - o.z, d = hyp2(dx, dz), da = wrapA2(Math.atan2(-dx, -dz) - (foot.body ?? foot.yaw));
-    const aimed = gun && d < 12 && Math.abs(da) < (d < 3 ? 0.7 : 0.42) && (!foot.sneak || footAiming()) && denSees9(D.p, o.x, o.z, foot.x, foot.z, false);
+    const aimed = gun && notice9.ready===o;
     if (o.st === "idle") {
-      if (aimed && o.det > 0.3 && !o.rolled && Math.abs(wrapA2(Math.atan2(dx, dz) - (P ? P.yaw : 0))) < 1.4) {
+      if (aimed && !o.rolled && Math.abs(wrapA2(Math.atan2(dx, dz) - (P ? P.yaw : 0))) < 1.4) {
         o.rolled = true;
-        if (o.kind === "hostile" && Math.random() < 0.42) denAlarm9(D, o), denTurn9(o);
+        if (o.kind === "hostile") denAlarm9(D, o), denTurn9(o);
         else {
           o.st = "hands";
           o.handsT = 0;
@@ -146847,6 +147005,9 @@ net.onEvent = (type, data) => {
         if (a) npcHit(a, data.c);
       } else if (data.k === "ped") {
         if (pedestrians.kill(data.id, data.v)) net.worldSend("rag", { i: data.id, v: data.v }, true);
+      } else if(data.k==="aim"){
+        const p=pedestrians.people.find(q=>q.id===data.id),me=W2.remotes.get(data.from)?.walker,now=Date.now();
+        if(p&&me&&!(p.aimCool9>now)&&seesThreat9(p,p.x,p.y,p.z,pedFacing9(p),me,32))reactPed9(p,me,data.from,now);
       } else if (data.k === "hit") {
         const p = pedestrians.people.find((q) => q.id === data.id), v = data.v;
         if (p && v) pedestrians.punch(p, data.c, v, hyp2(v[0], v[2]), data.from);
@@ -175543,7 +175704,7 @@ function custNew9(o) {
   else if (o.drink && Math.random() < 0.3) line = pick9(C2.drink).replace("$", o.drink.toLowerCase());
   const n = pick9(C2[g].filter((q) => q !== WORK9.who?.name));
   WORK9.who = { name: n, g, seed };
-  Audio2.say && Audio2.say(line, g, 0.6, seed);
+  if(!Audio2.say?.(line,g,.6,seed))Audio2.vox?.("hey",g,.32,seed);
   return { name: n, line, img, seed };
 }
 /* ---- the screen ---- */
@@ -175898,7 +176059,7 @@ function pokeSend9(id, a, back) {
   if (back) return WORK9.on && WORK9.on.bar("🍅 RIGHT BACK AT THEM", 1800);
   const r = W2.remotes.get(id), W22 = r && r.walker;
   if (a === "tom" && W22) flyNew9(foot, W22);
-  else if (a === "yell") toonPop(foot.x, foot.y + 2.1, foot.z, YELL9[i]), Audio2.say && Audio2.say(YELL9[i], "m", 0.7, 5);
+  else if (a === "yell") toonPop(foot.x, foot.y + 2.1, foot.z, YELL9[i]), Audio2.say && Audio2.say(YELL9[i], lookNow9().b, 0.7, 5);
   else if (a === "bell") [0, 160, 300, 430, 540, 640].forEach((t) => setTimeout(() => Audio2.chime(8), t));
   else if (a === "boo") toonPop(foot.x, foot.y + 2.1, foot.z, "BOO!");
   else if (W22) toonPop(W22.x, W22.y + 1.2, W22.z, "SPLOSH!");
@@ -175947,6 +176108,7 @@ function pokeIn9(from, j) {
   if (!m || !Object.hasOwn(POKES9, m.a) || !net.players.has(from) || now < (WORK9.hit.get(from) || 0)) return;
   WORK9.hit.set(from, now + 1400);
   if (WORK9.quiet && !m.b) return;
+  const talk9=W2.remotes.get(from)?.walker?.d?.look?.b||net.driverFor(from)?.b||null;
   const r = W2.remotes.get(from), W22 = r && r.walker, yell = YELL9[m.i | 0] || YELL9[0], what = { tom: `🍅 ${who.toUpperCase()} THREW A TOMATO AT YOU`, spill: `🥤 ${who.toUpperCase()} SPILLED A DRINK`, bell: `🔔 ${who.toUpperCase()} WON'T LEAVE THE BELL ALONE`, yell: `🗣️ ${who.toUpperCase()}: ${yell}`, boo: `👻 ${who.toUpperCase()} GOT YOU` }[m.a];
   if (!foot) return;
   const shake = (c, ms) => {
@@ -175972,7 +176134,7 @@ function pokeIn9(from, j) {
       e.className = "w9big", e.textContent = "👻", O2.over.appendChild(e);
       setTimeout(() => e.remove(), 850), shake("sh", 460), bump(1);
     }
-    if (m.a === "yell" || m.a === "boo") Audio2.say && Audio2.say(m.a === "boo" ? "BOO!" : yell, "m", 1, 5);
+    if (m.a === "yell" || m.a === "boo") Audio2.say && Audio2.say(m.a === "boo" ? "BOO!" : yell, talk9, 1, 5);
     return;
   }
   hudMsg(what, 2800);
@@ -175991,7 +176153,7 @@ function pokeIn9(from, j) {
       setTimeout(() => h.remove(), 6500);
     }
   } else if (m.a === "bell") [0, 160, 300, 430].forEach((t) => setTimeout(() => Audio2.chime(8), t));
-  else if (m.a === "yell" && W22) toonPop(W22.x, W22.y + 2.1, W22.z, yell), Audio2.say && Audio2.say(yell, "m", 0.8, 5);
+  else if (m.a === "yell" && W22) toonPop(W22.x, W22.y + 2.1, W22.z, yell), Audio2.say && Audio2.say(yell, talk9, 0.8, 5);
   else if (m.a === "boo" && J && job.carry) job.carry = false, job.goal = null, toonPop(foot.x, foot.y + 1.6, foot.z, "DROPPED IT!");
   /* a janitor gets paid for the extra mess: thanks, really */
   if (m.a === "spill" && J && job.cur.type === "clean" && (job.mess || []).length < 6) {
