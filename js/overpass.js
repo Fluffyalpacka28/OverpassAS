@@ -26998,7 +26998,9 @@ function wepAt9(w2, code) {
 function attAdd9(K, M2, id, at) {
   const A = AT9[id], sg = attGet9(at, 0), mz = attGet9(at, 1), un = attGet9(at, 2), { B, C, V, bore } = K;
   if (!A || !at) return;
-  if (sg === 1 && A.s) {
+  if (K.eye9 && sg && A.s) {
+    K.sightWindow9(A.s[1],A.s[0]+(sg===2?.042:.025),sg===2?.023:.017,sg===2?.15:.022,sg===2);
+  } else if (sg === 1 && A.s) {
     const [y, z] = A.s;
     B(0.022, 8e-3, 0.046, M2.dark, 0, y + 3e-3, z);
     for (const s of [-1, 1]) B(3e-3, 0.03, 0.02, M2.dark, s * 0.0135, y + 0.021, z + 6e-3);
@@ -27079,6 +27081,7 @@ function gunParts(M2) {
       for (let z = z0 + 6e-3; z < z1; z += 0.014) K.B(w2 + 2e-3, 4e-3, 7e-3, M2.poly, 0, y + 4e-3, z);
     },
     sights(zr, zf, y, h = 0.012) {
+      K.line9={y:y+h+.00045,z:zr,front:zf,kind:"iron"};
       K.B(3e-3, h, 5e-3, M2.dark, 0, y + h / 2, zf);
       K.B(2e-3, 2e-3, 1e-3, M2.dot, 0, y + h * 0.8, zf - 3e-3);
       for (const s of [-1, 1]) {
@@ -27091,7 +27094,23 @@ function gunParts(M2) {
     },
     bore: (r, x, y, z) => K.C(r, 2e-3, M2.hole, x, y, z, 12),
     /* a rifle scope: bells, turrets, coated glass and two mount rings */
+    sightWindow9(z,y,r,length,zoom){
+      const rear=z-length*.5, front=z+length*.5;
+      K.line9={y,z:rear,front,kind:zoom?"scope":"dot"};
+      for(const end of [rear,front]){
+        K.O(r,.003,M2.dark,0,y,end,24);
+        K.B(.014,.028,.012,M2.poly,0,y-r-.012,end);
+      }
+      if(zoom){
+        for(const sign of [-1,1]){
+          K.B(.00065,r*.84,.001,M2.dark,0,y+sign*r*.55,front);
+          K.B(r*.84,.00065,.001,M2.dark,sign*r*.55,y,front);
+        }
+      }
+      K.S(zoom?.00058:.00093,M2.dot,0,y,front,8);
+    },
     scope(z, y, l = 0.24, r = 0.018, up = 0.03) {
+      if(K.eye9)return K.sightWindow9(z,y,Math.max(.024,r*1.3),l*.86,true);
       K.C(r * 0.72, l, M2.poly, 0, y, z, 14);
       K.C(r * 1.05, l * 0.2, M2.poly, 0, y, z - l * 0.45, 16, r * 0.8);
       K.C(r * 0.8, l * 0.12, M2.poly, 0, y, z + l * 0.32, 16, r * 1.35);
@@ -27207,9 +27226,10 @@ function gunMats9(p) {
   paintMats9.set(p, o);
   return o;
 }
-function handGunModel(id, at = 0) {
+function handGunModel(id, at = 0, eye9=false) {
   const sg = attGet9(at, 0);
   const M2 = gunMats9(Math.floor(at / 81)), g = new THREE67.Group(), K = gunParts(M2), { B, C, V, X, O, S: S4, K: Co, grip, trig, rail, sights, ribs, bore, scope, bipod, mag } = K, PI = Math.PI;
+  K.eye9=eye9;
   if (id === "bat") {
     /* maple bat: barrel, taper, taped handle, knob, a burnt-in label ring */
     const L = [[0.0, 0.021, 0.02, M2.wood], [0.02, 0.0135, 0.2, M2.tape], [0.22, 0.0145, 0.1, M2.wood], [0.32, 0.019, 0.12, M2.wood], [0.44, 0.026, 0.12, M2.wood], [0.56, 0.032, 0.25, M2.wood], [0.81, 0.028, 0.025, M2.wood]];
@@ -27294,9 +27314,11 @@ function handGunModel(id, at = 0) {
     X(5e-3, 0.03, M2.steel, -0.03, 0.05, 0.1, 8);
     B(1e-3, 0.018, 0.045, M2.steel, 0.0205, 0.036, 0.055);
     rail(-0.04, 0.1, 0.067, 0.018);
+    if(eye9) K.sightWindow9(.03,.091,.016,.034,false); else {
     B(0.026, 0.026, 0.034, M2.poly, 0, 0.085, 0.03);
     C(0.0105, 0.036, M2.lens, 0, 0.087, 0.03);
     S4(18e-4, M2.red, 0, 0.087, 0.012);
+    }
     for (const s of [-1, 1]) C(35e-4, 0.17, M2.steel, s * 0.017, 0.044, -0.13, 6);
     B(0.042, 0.06, 8e-3, M2.rubber, 0, 0.026, -0.215);
     trig(0.03);
@@ -27463,8 +27485,10 @@ function handGunModel(id, at = 0) {
       B(0.036, 0.008, 0.055, M2.dark, 0, 0.074, 0.04);
       for (const s of [-1, 1]) B(4e-3, 0.034, 0.03, M2.dark, s * 0.016, 0.092, 0.045);
       B(0.036, 4e-3, 0.03, M2.dark, 0, 0.11, 0.045);
+    if(eye9) K.line9={y:.093,z:.03,front:.05,kind:"dot"},K.S(.0009,M2.dot,0,.093,.05,8); else {
       B(0.028, 0.03, 2e-3, M2.lens, 0, 0.093, 0.052);
       S4(2e-3, M2.red, 0, 0.093, 0.05);
+    }
     }
     V(0.012, 0.075, M2.poly, 0, -0.015, 0.31, 10, -0.08);
     trig(0.032);
@@ -27733,7 +27757,7 @@ function handGunModel(id, at = 0) {
     B(0.034, 0.045, 0.1, M2.walnut, 0, 0.01, -0.115, 0.15);
     B(0.036, 0.08, 0.13, M2.walnut, 0, -0.018, -0.21, 0.15);
     B(0.038, 0.098, 9e-3, M2.steel, 0, -0.028, -0.279, 0.1);
-    sights(-0.05, 0.42, 0.064, 0.014);
+    sights(-0.05, 0.42, 0.064, eye9?.025:.014);
     trig(0.032, -0.012);
   } else if (id === "ninety") {
     /* a stubby bullpup: the see-through magazine lies along the top, full of brass */
@@ -27750,9 +27774,11 @@ function handGunModel(id, at = 0) {
     bore(5e-3, 0, 0.03, 0.251);
     for (const s of [-1, 1]) B(4e-3, 0.034, 0.03, M2.dark, s * 0.016, 0.085, 0.05);
     B(0.036, 0.01, 0.12, M2.dark, 0, 0.104, 0.05);
+    if(eye9) K.sightWindow9(.045,.129,.016,.05,false); else {
     C(0.012, 0.05, M2.poly, 0, 0.118, 0.045, 14);
     C(0.0095, 2e-3, M2.lens, 0, 0.118, 0.0715, 12);
     C(0.0095, 2e-3, M2.lens, 0, 0.118, 0.0185, 12);
+    }
     B(0.046, 0.115, 0.012, M2.rubber, 0, 0.0, -0.261);
     trig(0.036);
   } else if (id === "lever12" || id === "repeater") {
@@ -27778,7 +27804,7 @@ function handGunModel(id, at = 0) {
     B(0.035, 0.072, 0.15, M2.walnut, 0, -0.026, -0.18, 0.18);
     B(0.037, 0.09, 0.01, rc, 0, -0.042, -0.257, 0.12);
     for (let i = 0; i < 5; i++) sh ? (V(75e-4, 0.042, M2.shell, 0.026, 0.02, -0.02 + i * 0.022, 10), V(8e-3, 9e-3, M2.brass, 0.026, 0.0, -0.02 + i * 0.022, 10)) : (V(5e-3, 0.034, M2.brass, 0.021, -0.028 - i * 3e-3, -0.14 - i * 0.018, 8, 0.18), V(35e-4, 0.01, M2.steel, 0.021, -8e-3 - i * 3e-3, -0.137 - i * 0.018, 8, 0.18));
-    if (!sg) sights(0.09, z0 + L - 0.02, 0.036 + r, 0.013);
+    if (!sg) sights(0.09, z0 + L - 0.02, 0.036 + r, eye9?.032:.013);
     else B(3e-3, 0.013, 5e-3, M2.dark, 0, 0.042 + r, z0 + L - 0.02);
   } else if (id === "tac12") {
     /* gas-driven semi-auto: ghost ring, big charging handle, a tube nearly as long as the barrel */
@@ -27952,6 +27978,18 @@ function handGunModel(id, at = 0) {
     B(5e-3, 0.018, 0.05, M2.chrome, 0, 0.073, 0.708, -0.42);
   }
   attAdd9(K, M2, id, at);
+  if(eye9&&!K.line9){
+    // A few older bodies had a bead or a casting but no rear notch.
+    const [rear,front,y]=({revolver:[-.025,.17,.062],pump:[-.05,.57,.058],
+      sawnoff:[.04,.29,.051],uzi:[-.035,.135,.082],kalash:[-.04,.42,.092],
+      tac12:[-.04,.59,.074],minigun:[.04,.44,.191],gl:[.025,.28,.15],
+      quadrpg:[-.045,.32,.258]})[id]||[0,.21,.105];
+    const stem=id==="minigun"?.09:id==="quadrpg"?.13:id==="gl"?.08:.038;
+    for(const z of [rear,front])K.B(.011,stem,.014,M2.dark,0,y-stem*.5,z);
+    K.sights(rear,front,y,.015);
+  }
+  g.userData.eye9=eye9;
+  g.userData.line9=K.line9;
   K.done(g);
   g.userData.id = id;
   g.userData.at = at;
@@ -85481,6 +85519,7 @@ var UI_ITEMS = [
   ["fview2", "#fView", "First person", "foot"],
   ["tram", "#tramStop", "Tram stop bell", "foot"],
   ["fkiss", "#fKiss", "Kiss", "foot"],
+  ["faim9","#fAim9","Aim","foot"],["fswap9","#fSwap9","Change shoulder","foot"],
   ["fatk", "#fAtk", "Attack", "foot"]
 ];
 /* these used to move as one lump: a lump you'd already moved hands its place on to each button that was in it */
@@ -107284,7 +107323,7 @@ var fmt2 = (t2) => {
   const m = Math.floor(t2 / 60), s = t2 - m * 60;
   return `${m}:${s.toFixed(2).padStart(5, "0")}`;
 };
-var GAME_VER = "2026.12.28g";
+var GAME_VER = "2026.12.28h";
 window.__gameVer = GAME_VER;
 try {
   const sm = document.getElementById("s-menu");
@@ -118900,6 +118939,7 @@ function padLetGo() {
   if (PADF9.looked) PADF9.looked = footJoy.look = false;
   if (PADF9.ck) PADF9.ck = ckLook.held = false;
   if (PADF9.run) PADF9.run = touchKeys.fRun = false;
+  if(foot)foot.pad9=false;
   if (PADF9.atk) PADF9.atk = touchKeys.fAtk = false;
 }
 var padGame = () => !!(foot && (foot.work9 || foot.claw || foot.cab || foot.dart || foot.cake || foot.bowl || foot.pool || foot.golf));
@@ -119164,11 +119204,13 @@ function padOnFoot(P, dt) {
   }
   if (rx || ry) {
     const [lx9, ly9] = padLook9(rx, ry);
-    footCam.yaw -= lx9 * 3.1 * dt;
-    footCam.pitch = Math.max(fpOn() ? -1.2 : -0.35, Math.min(fpOn() ? 1.5 : 1.2, footCam.pitch + ly9 * 2.1 * dt));
+    if(Math.abs(lx9)+Math.abs(ly9)>.14)manualLook9();
+    footCam.yaw -= lx9 * 3.1 * dt*lookScale9();
+    footCam.pitch = Math.max(fpOn()||gunReady9() ? -1.2 : -0.35, Math.min(fpOn() ? 1.5 : 1.2, footCam.pitch + ly9 * 2.1 * dt*lookScale9()));
     PADF9.looked = footJoy.look = true;
   } else if (PADF9.looked) PADF9.looked = footJoy.look = false;
-  const run = P.down("lt") || P.down("l3") && !P.down("r3");
+  foot.pad9=P.down("lt")&&gunReady9();
+  const run = P.down("lt")&&!foot.pad9 || P.down("l3") && !P.down("r3");
   if (run !== !!PADF9.run) touchKeys.fRun = PADF9.run = run;
   const atk = P.down("rt");
   if (atk && !PADF9.atk) PADF9.atk = touchKeys.fAtk = true, footAttack();
@@ -119188,7 +119230,7 @@ function padOnFoot(P, dt) {
   } else if (P.edge("x") && shown("fBuy") && ACT9.ring.length > 1) PADF9.xT = performance.now();
   else if (P.edge("x")) shown("fBuy") ? shopOpen() : food.held ? footEat() : shown("fPocket") ? pocketTap() : footToggle();
   if (P.edge("rb")) cycleFootWeapon();
-  if (P.edge("lb") && shown("fPocket")) pocketTap();
+  if(P.edge("lb")){if(foot.pad9&&!fpOn())swapSide9();else if(shown("fPocket"))pocketTap();}
   if (P.edge("left") && shown("fHand")) handToggle();
   if (P.edge("right") && shown("fKiss")) try {
     kissPress();
@@ -119532,6 +119574,7 @@ function weaponStep(dt, live) {
   if (!wfx) return;
   wfx.update(live ? dt : 0);
   try {
+    if(W2.lock?.autoCar9&&(foot||!(keys.KeyE||touchKeys.fire||W2.padFire||W2.paxFireT>0)))dropLock(false);
     if (W2.lock && (mode !== "world" || !(foot || myWeapon()))) W2.lock = null;
     lockHud();
   } catch (e) {
@@ -119576,6 +119619,11 @@ function weaponStep(dt, live) {
   const w2 = myWeapon(), want = press || vrButton(cockpit) || W2.paxFireT > 0;
   if (!w2 || !want || !live || mode !== "world" || W2.spawning || W2.wreck > 0 || ride?.riding || garage?.busy || foot) return;
   const fx = Math.sin(player.yaw), fz = Math.cos(player.yaw);
+  if(!W2.lock&&!vr.presenting&&!player.fly&&!W2.dive&&wfx.cd<=0&&performance.now()>(W2.nextAuto9||0)){
+    W2.nextAuto9=performance.now()+220;
+    const rc=canRect(),subject=tapPick(rc.l+rc.w*.5,rc.t+rc.h*.5,false);
+    if(subject&&subject.id!=="__me"&&subject.npc!=="rbk")W2.lock={key:lockKey(subject),name:lockName(subject),autoCar9:true};
+  }
   let aim = lockAim(), bd = aim ? 0 : 320;
   if (!aim) for (const [id, r] of W2.remotes) {
     const pl = net.players.get(id);
@@ -119882,6 +119930,7 @@ function tapTarget(cx, cy2, was, fat) {
   const inCk = () => !vr.presenting && !W2.photo && (mode === "world" || mode === "story") && S.cam === 3 && (!!ride?.riding || cockpitView() && !!cockpit);
   const inLook = () => inCk() || !vr.presenting && !W2.photo && !foot && !garage?.busy && (mode === "world" || mode === "story") && (S.cam === 0 || S.cam === 1 || S.cam === 2);
   canvas4.addEventListener("pointerdown", (e) => {
+    if(e.pointerType==="mouse"&&foot&&gunReady9()&&(e.button===2||foot.mouse9)){try{canvas4.setPointerCapture(e.pointerId)}catch{}return;}
     if (!TW.on) {
       const h = twCockpitHit(e.clientX, e.clientY);
       if (h) {
@@ -119974,7 +120023,7 @@ function lockHud() {
     return;
   }
   const rc = canRect(), px = rc.l + (_lkP.x + 1) / 2 * rc.w, py = rc.t + (1 - _lkP.y) / 2 * rc.h;
-  const dist = Math.round(hyp3(now.p.x - player.x, now.p.y - (player.y || 0), now.p.z - player.z));
+  const viewer9=foot||player,dist=Math.round(hyp3(now.p.x-viewer9.x,now.p.y-(viewer9.y||0),now.p.z-viewer9.z));
   el.style.display = "block";
   el.style.transform = `translate(${px}px, ${py}px)`;
   const txt = `${W2.lock.name} · ${S.units === "kmh" ? dist + " m" : Math.round(dist * 1.094) + " yd"}`, sp2 = el.lastChild;
@@ -124949,13 +124998,12 @@ addEventListener("blur", () => {
   }
   let lk = null;
   canvas4.addEventListener("pointerdown", (e) => {
-    if (foot && !vr.presenting && !lk) lk = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    if (foot && !vr.presenting && !lk) lk = { id: e.pointerId, x: e.clientX, y: e.clientY,ox:e.clientX,oy:e.clientY };
   });
   canvas4.addEventListener("pointermove", (e) => {
     if (!lk || e.pointerId !== lk.id || !foot) return;
-    const k = 3.2 / Math.max(320, Math.min(innerWidth, innerHeight * 1.6));
-    footCam.yaw -= (e.clientX - lk.x) * k;
-    footCam.pitch = Math.max(fpOn() ? -1.2 : -0.35, Math.min(fpOn() ? 1.5 : 1.2, footCam.pitch + (e.clientY - lk.y) * k));
+    if(hyp2(e.clientX-lk.ox,e.clientY-lk.oy)>(e.pointerType==="mouse"?9:20))manualLook9();
+    lookMove9(e.clientX-lk.x,e.clientY-lk.y);
     lk.x = e.clientX;
     lk.y = e.clientY;
     footJoy.look = true;
@@ -136610,13 +136658,14 @@ function gunOne(d, g, h0, aim, h1) {
   return true;
 }
 function holdGun(d, id, hp, aim, hp2) {
-  if (d.gunProp && (d.gunProp.userData.id !== id || (d.gunProp.userData.at | 0) !== (d.att9 | 0))) dropGun(d);
+  const eye9=!!(id && myWalker && d===myWalker.d && fpOn() && gunReady9());
+  if (d.gunProp && (!!d.gunProp.userData.eye9!==eye9 || d.gunProp.userData.id !== id || (d.gunProp.userData.at | 0) !== (d.att9 | 0))) dropGun(d);
   if (!id || !WPN.handGunModel) {
     handGrip(d, 0, false);
     handGrip(d, 1, false);
     return;
   }
-  if (!d.gunProp) d.gunProp = WPN.handGunModel(id, d.att9 | 0);
+  if (!d.gunProp) d.gunProp = WPN.handGunModel(id, d.att9 | 0,eye9);
   const w2 = WPN.handById ? WPN.handById(id) : null, ranged = !!w2 && !w2.melee && !w2.bomb, hand = d.arms && d.arms[0] && d.arms[0].hand, g = d.gunProp;
   /* somebody else's: both hands together out in front means they're aiming */
   if (aim === void 0) aim = !!(hp && hp2 && hp.y > -0.42 && hp2.y > -0.42 && hp.z > 0.1 && hp2.z > 0.1 && (WPN.HOLD && WPN.HOLD[id] || hp.distanceTo(hp2) < 0.12));
@@ -136654,7 +136703,7 @@ function aimHands(id, T3) {
 }
 var footAiming = () => {
   const w2 = footWeapon();
-  return !!(w2 && !w2.melee && (foot.gunT > 0 || !w2.bomb && !vr.presenting && (foot.lockT || touchKeys.fAtk || keys.KeyJ || keys.Enter || performance.now() - (W2.footShotAt || 0) < 3500)));
+  return !!(w2 && !w2.melee && (foot.gunT > 0 || !w2.bomb && !vr.presenting && (aimHeld9() || foot.ads9>.05 || foot.lockT || touchKeys.fAtk || keys.KeyJ || keys.Enter || performance.now() - (W2.footShotAt || 0) < 3500)));
 };
 var vrGun = null;
 var _vgQ = new THREE76.Quaternion();
@@ -136757,7 +136806,16 @@ function footAttack() {
       camera.getWorldDirection(dir);
       o.set(camera.position.x + dir.x * 0.6 - fz * 0.1, camera.position.y + dir.y * 0.6 - 0.12, camera.position.z + dir.z * 0.6 + fx * 0.1);
     }
-    const aim2 = lockAim();
+    const aim2=lockAim();
+    if(!vr.presenting){
+      if(!fpOn()){
+        const h=footCam.yaw;
+        o.set(foot.x+Math.sin(h)*.34-Math.cos(h)*.15,foot.y+foot.jy+1.39-(foot.crouch||0),foot.z+Math.cos(h)*.34+Math.sin(h)*.15);
+      }
+      if(!aim2)freeShot9(o,dir);
+      else if(fpOn())o.copy(camera.position).addScaledVector(dir,.09);
+      foot.body=footCam.yaw;
+    }
     if (aim2) {
       const lead = w2.speed ? o.distanceTo(aim2.p) / w2.speed : 0;
       const d = aim2.p.clone().addScaledVector(aim2.v, lead).sub(o);
@@ -136863,6 +136921,179 @@ function meleeStep(dt) {
   }
 }
 var footJoy = { x: 0, y: 0, id: null };
+// Flat-screen aiming. Keep held inputs on the current walker, never on a vehicle or VR hand.
+var shoulder9=1;
+try{if(localStorage.getItem("osm.shoulder9")==="-1")shoulder9=-1;}catch{}
+function gunReady9(){
+  if(!foot||mode!=="world"||vr.presenting||foot.down>0||foot.anim||foot.swim||foot.chr9||foot.vlt||foot.tmb||foot.atm||foot.mbx||foot.dump||foot.van||foot.tram||foot.chute||foot.mel||foot.cuffK>0||food.held||food.pass||W2.board||W2.flight||W2.sitP||W2.swingP||W2.photo||W2.showerP||W2.slotOn||W2.crack||pick5||padGame()||phoneScr?.open_)return false;
+  const w=footWeapon();
+  return !!(w&&!w.melee&&!w.bomb);
+}
+function aimHeld9(){return !!(foot&&(foot.manual9||foot.mouse9||foot.pad9||foot.finger9));}
+function clearAim9(){
+  if(!foot)return;
+  foot.manual9=foot.mouse9=foot.pad9=foot.finger9=foot.firing9=false;
+  foot.ads9=foot.shoulder9=0;
+}
+function aimSwitch9(){
+  if(!gunReady9()||paused)return;
+  if(W2.lock){dropLock(false);foot.manual9=false;}
+  else foot.manual9=!foot.manual9;
+}
+function swapSide9(){
+  if(!gunReady9()||fpOn()||paused)return;
+  shoulder9=-shoulder9;
+  try{localStorage.setItem("osm.shoulder9",String(shoulder9));}catch{}
+  hudMsg(shoulder9>0?"RIGHT SHOULDER":"LEFT SHOULDER",650);
+}
+function manualLook9(){
+  if(foot)foot.level9=false;
+  if(foot&&W2.lock&&gunReady9()){
+    dropLock(false);foot.lockT=null;
+    if(!aimHeld9())foot.manual9=true;
+  }
+}
+function adsStep9(dt){
+  if(!gunReady9()){clearAim9();return;}
+  if(paused)return;
+  const first=fpOn(),locked=W2.lock&&lockNow(),ads=!!(aimHeld9()||locked);
+  if(!first&&ads&&!locked&&!foot.ads9&&Math.abs(footCam.pitch-.28)<.00001)foot.level9=true;
+  if(!ads||first||locked||footJoy.look)foot.level9=false;
+  if(foot.level9){
+    footCam.pitch+=(.045-footCam.pitch)*(1-Math.exp(-dt*16));
+    if(footCam.pitch<.047)foot.level9=false;
+  }
+  let a=(foot.ads9||0)+((ads?1:0)-(foot.ads9||0))*(1-Math.exp(-dt*(ads?19:15)));
+  foot.ads9=a=a>.997?1:a<.003?0:a;
+  const side=first?0:shoulder9*(.44+.19*a);
+  foot.shoulder9=(foot.shoulder9||0)+(side-(foot.shoulder9||0))*(1-Math.exp(-dt*15));
+  if(locked){
+    const dx=locked.p.x-foot.x,dz=locked.p.z-foot.z,D=Math.max(.2,hyp2(dx,dz)),
+      off=first?0:Math.max(-D*.82,Math.min(D*.82,foot.shoulder9)),
+      height=foot.y+foot.jy-(foot.crouch||0)+(first?(myWalker?.d?.standH||1.64)+.02:1.45+.1*a),
+      heading=Math.atan2(dx,dz)+Math.asin(off/D),k=1-Math.exp(-dt*24);
+    footCam.yaw+=wrapA2(heading-footCam.yaw)*k;
+    const pitch=(first?.12:0)+Math.atan2(height-locked.p.y,Math.max(.18,Math.sqrt(D*D-off*off)-(first?.12:0)));
+    footCam.pitch+=(Math.min(1.4,Math.max(-1.16,pitch))-footCam.pitch)*k;
+  }else if(ads||foot.gunT>0)foot.body=footCam.yaw;
+}
+var eyePose9={q:new THREE76.Quaternion(),inv:new THREE76.Quaternion(),turn:new THREE76.Quaternion().setFromAxisAngle(new THREE76.Vector3(0,1,0),Math.PI),v:new THREE76.Vector3(),size:new THREE76.Vector3(),hands:[new THREE76.Vector3(),new THREE76.Vector3()]};
+function alignGun9(d){
+  const g=d.gunProp,line=g?.userData.line9;
+  if(!line||!g.parent||!g.userData.eye9||!gunReady9())return;
+  const a=foot.ads9,E=eyePose9,H=WPN.HOLD[g.userData.id],parent=g.parent;
+  // Camera -Z and local weapon +Z share a line through the rear notch and front post.
+  parent.getWorldQuaternion(E.inv).invert();
+  parent.getWorldScale(E.size);
+  E.q.copy(camera.quaternion).multiply(E.turn);
+  const eyeRelief=H?(line.kind==="scope"?.16:.215):.405;
+  const z=Math.max(H?.175:.34,eyeRelief-line.z*E.size.z);
+  E.v.set(0,-line.y*E.size.y,z).applyQuaternion(E.q).add(camera.position);
+  parent.worldToLocal(E.v);
+  g.position.lerp(E.v,a);
+  g.quaternion.slerp(E.q.premultiply(E.inv),a);
+  const k=parent.scale.x||1;
+  for(let i=0;i<2;i++){
+    const hand=E.hands[i];
+    if(i&&H)hand.set(-.007,-.06,gcFg(H));
+    else hand.set(i?.009:-.022,i?-.072:-.04,i?-.036:-.012);
+    hand.applyQuaternion(g.quaternion).add(g.position).multiplyScalar(k);
+  }
+  d.setArms(E.hands);
+  handGrip(d,0,true);handGrip(d,1,true);
+}
+// Resolve parallax at shot time. Collision and projectile travel still use the normal weapon simulation.
+function freeShot9(o,dir){
+  camera.getWorldDirection(dir);
+  if(fpOn()){
+    o.copy(camera.position).addScaledVector(dir,.09);
+    return;
+  }
+  const c=camera.position,near=Math.max(.15,(o.x-c.x)*dir.x+(o.y-c.y)*dir.y+(o.z-c.z)*dir.z);
+  let far=220;
+  if(wfx)for(const t of lockList()){
+    if(t.id==="__me")continue;
+    const x=t.x-c.x,y=t.y+lockMid(t)-c.y,z=t.z-c.z,d=x*dir.x+y*dir.y+z*dir.z;
+    if(d<=near||d>=far)continue;
+    if(x*x+y*y+z*z-d*d<(t.r||.72)**2)far=d;
+  }
+  for(let d=near+.25;d<Math.min(far,near+42);d+=d<near+7?.35:1.25){
+    const x=c.x+dir.x*d,y=c.y+dir.y*d,z=c.z+dir.z*d;
+    if(world.collide(x,z,.035,y)||(!foot.room&&dir.y<0&&y<world.heightAt(x,z))){far=d;break;}
+  }
+  dir.multiplyScalar(far).add(c).sub(o).normalize();
+}
+function lookScale9(){return 1-(foot?.ads9||0)*(fpOn()&&/^(sniper|rifle|dmr)$/.test(pack.eq)?.76:.39);}
+function lookMove9(dx,dy){
+  if(!foot||paused)return;
+  const k=lookScale9()*3.2/Math.max(320,Math.min(innerWidth,innerHeight*1.6));
+  footCam.yaw-=dx*k;
+  footCam.pitch=Math.max(fpOn()||gunReady9()?-1.2:-.35,Math.min(fpOn()?1.5:1.25,footCam.pitch+dy*k));
+}
+var aimControls9;
+function aimUi9(ui){
+  const style=document.createElement("style");
+  style.textContent=`
+  #footUi .aim9{position:absolute;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 161px);right:calc(max(14px,env(safe-area-inset-right)) + 73px);width:58px;height:58px;pointer-events:auto;touch-action:none;border:2px solid #ffffffb8;border-radius:50%;background:#171827bc;color:white;font:800 13px system-ui;letter-spacing:.03em;box-shadow:0 2px 5px #10142040}
+  #footUi #fSwap9{right:calc(max(14px,env(safe-area-inset-right)) + 140px);font-size:14px}
+  #footUi .aim9.on{background:#a34620e6;border-color:#ffcf88}
+  #footUi .aim9[hidden]{display:none!important}
+  #aimMark9{position:fixed;left:50%;top:50%;pointer-events:none;z-index:18;width:4px;height:4px;border-radius:50%;background:white;box-shadow:0 0 0 1px #111a;transform:translate(-50%,-50%)}
+  #aimMark9:after{position:absolute;content:"";inset:-10px;border:1.5px solid #fff;border-radius:50%;filter:drop-shadow(0 1px 1px #111);transition:inset .14s}
+  #aimMark9.tight:after{inset:-5px}
+  #aimMark9[hidden]{display:none!important}`;
+  document.head.appendChild(style);
+  const make=(id,text,label)=>{
+    const b=document.createElement("button");b.id=id;b.className="aim9";b.textContent=text;b.hidden=true;
+    b.setAttribute("aria-label",label);ui.appendChild(b);return b;
+  };
+  const aim=make("fAim9","AIM","Aim or release target"),swap=make("fSwap9","R ⇄","Switch shoulder");
+  const mark=document.createElement("i");mark.id="aimMark9";mark.hidden=true;document.body.appendChild(mark);
+  aimControls9={aim,swap,mark};
+  let drag=null;
+  aim.onpointerdown=e=>{
+    e.preventDefault();e.stopPropagation();
+    if(!gunReady9()||paused||drag)return;
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,start:performance.now(),moved:0};
+    try{aim.setPointerCapture(e.pointerId)}catch{}
+    foot.finger9=true;
+  };
+  aim.onpointermove=e=>{
+    if(drag?.id!==e.pointerId||!foot)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+    drag.moved+=hyp2(dx,dy);drag.x=e.clientX;drag.y=e.clientY;
+    if(drag.moved>8){manualLook9();lookMove9(dx,dy);}
+  };
+  aim.onpointerup=aim.onpointercancel=aim.onlostpointercapture=e=>{
+    if(drag?.id!==e.pointerId)return;
+    if(foot)foot.finger9=false;
+    if(e.type==="pointerup"&&performance.now()-drag.start<280&&drag.moved<=8)aimSwitch9();
+    drag=null;
+  };
+  swap.onpointerdown=e=>{e.preventDefault();e.stopPropagation();swapSide9();};
+  canvas4.addEventListener("contextmenu",e=>{if(gunReady9())e.preventDefault()});
+  canvas4.addEventListener("mousedown",e=>{
+    if(!gunReady9()||paused)return;
+    if(e.button===2){foot.mouse9=true;e.preventDefault();}
+    if(e.button===0&&foot.mouse9){foot.firing9=true;footAttack();e.preventDefault();}
+  });
+  addEventListener("mouseup",e=>{if(foot){if(e.button===2)foot.mouse9=foot.firing9=false;if(e.button===0)foot.firing9=false;}});
+  addEventListener("blur",()=>{drag=null;clearAim9()});
+}
+function aimHud9(){
+  if(!aimControls9)return;
+  const {aim,swap,mark}=aimControls9,on=gunReady9()&&!paused,fp=on&&fpOn(),active=on&&(aimHeld9()||!!W2.lock);
+  if(aim.hidden===on)aim.hidden=!on;
+  if(swap.hidden!==(!on||fp))swap.hidden=!on||fp;
+  aim.classList.toggle("on",!!active);
+  const txt=W2.lock?"FREE":"AIM",label=shoulder9>0?"R ⇄":"⇄ L";
+  if(aim.textContent!==txt)aim.textContent=txt;
+  if(swap.textContent!==label)swap.textContent=label;
+  const hide=!on||!!W2.lock||(fp&&foot.ads9>.7);
+  if(mark.hidden!==hide)mark.hidden=hide;
+  mark.classList.toggle("tight",!!active);
+}
+
 var footCam = { yaw: 0, pitch: 0.28, dist: 4.2 };
 function footFlat(dt) {
   if (foot.tmb) {
@@ -136946,16 +137177,17 @@ function footFlat(dt) {
     const want = foot.sneak ? 0.42 : 0;
     if (foot.sneak || foot.crouch) foot.crouch = (foot.crouch || 0) + Math.sign(want - (foot.crouch || 0)) * Math.min(Math.abs(want - (foot.crouch || 0)), dt * 1.6);
   }
-  const caf = food.caffeine > 0 ? 1.25 : 1;
+  const caf = (food.caffeine > 0 ? 1.25 : 1)*(1-.4*(foot.ads9||0));
   footMove(dt, mx, my, footCam.yaw, (foot.chr9 ? 1.5 : foot.sneak ? sprint ? 2.7 : 1.15 : sprint ? 6.2 : jog ? 3.2 : 1.9) * caf);
   foot.loud = foot.sneak ? sprint && m > 0.2 && !foot.swim ? 1 : 0 : sprint && m > 0.2 ? 2 : m > 0.2 ? 1 : 0;
-  if (touchKeys.fAtk && (foot.atkHeld = (foot.atkHeld || 0) + dt) > 0.18 && footWeapon() && footWeapon().auto) footAttack();
-  if (!touchKeys.fAtk) foot.atkHeld = 0;
+  if ((touchKeys.fAtk||foot.firing9) && (foot.atkHeld = (foot.atkHeld || 0) + dt) > 0.18 && footWeapon() && footWeapon().auto) footAttack();
+  if (!touchKeys.fAtk&&!foot.firing9) foot.atkHeld = 0;
   if (fpOn()) {
     if (!W2.sitP && !W2.swingP && !foot.lockT && !W2.slotOn) foot.body = footCam.yaw;
-  } else if (!footJoy.look && foot.sp > 0.6 && foot.body != null) footCam.yaw += wrapA2(foot.body - footCam.yaw) * Math.min(1, dt * 0.9);
+  } else if (!aimHeld9()&&!foot.lockT&&!footAiming()&&!footJoy.look && foot.sp > 0.6 && foot.body != null) footCam.yaw += wrapA2(foot.body - footCam.yaw) * Math.min(1, dt * 0.9);
 }
 function footCamStep(dt) {
+  adsStep9(dt);
   if (W2.flight && flightCam()) return;
   if (foot.claw && clawCam(dt)) return;
   if (foot.dart && dartCam(dt)) return;
@@ -136968,10 +137200,19 @@ function footCamStep(dt) {
     fpCam(dt);
     return;
   }
-  if (footCam.pitch < -0.35) footCam.pitch = -0.35;
-  const tx2 = foot.x, ty = foot.y + foot.jy + 1.45, tz = foot.z, cp = Math.cos(footCam.pitch), inside = (foot.room && (foot.room.kind === "den" || foot.room.kind === "airport" || foot.room.kind === "mall") ? { p: foot.room, sh: foot.room.shop } : null) || shopAt(foot.x, foot.z, 0.2) || wicAt(foot.x, foot.z, 0.2);
+  const ads=foot.ads9||0,offset=foot.shoulder9||0;
+  footCam.pitch=Math.max(gunReady9()?-1.18:-.35,footCam.pitch);
+  let side=offset;
+  for(let u=.12;u<Math.abs(offset)+.12;u+=.12){
+    const d=Math.sign(offset)*Math.min(u,Math.abs(offset));
+    if(world.collide(foot.x-Math.cos(footCam.yaw)*d,foot.z+Math.sin(footCam.yaw)*d,.16,foot.y+foot.jy+1.23-(foot.crouch||0))){
+      side=Math.sign(offset)*Math.max(0,u-.15);break;
+    }
+  }
+  const tx2 = foot.x-Math.cos(footCam.yaw)*side, ty = foot.y + foot.jy + 1.45 + ads*(.1-(foot.crouch||0)), tz = foot.z+Math.sin(footCam.yaw)*side, cp = Math.cos(footCam.pitch), inside = (foot.room && (foot.room.kind === "den" || foot.room.kind === "airport" || foot.room.kind === "mall") ? { p: foot.room, sh: foot.room.shop } : null) || shopAt(foot.x, foot.z, 0.2) || wicAt(foot.x, foot.z, 0.2);
   const hf = !foot.room && garage && garage.floorAt ? garage.floorAt(foot.x, foot.z, foot.y) : null;
   let dist = foot.tram ? Math.min(footCam.dist, 2.4) : inside ? Math.min(footCam.dist, inside.p.kind === "airport" || inside.p.kind === "mall" ? 4 : 2.6) : hf ? Math.min(footCam.dist, 2.2) : foot.van ? Math.min(footCam.dist, 2.3) : foot.jet && !foot.jet.stand ? Math.max(footCam.dist, 4.4 + foot.jet.hs * 0.07) : footCam.dist;
+  if(gunReady9())dist=Math.min(dist,3.25)+(Math.min(dist,1.67)-Math.min(dist,3.25))*ads;
   if (foot.room && foot.room.kind === "den") dist = Math.max(0.55, Math.min(dist, denReach9(tx2, tz, -Math.sin(footCam.yaw), -Math.cos(footCam.yaw), dist * cp) / Math.max(0.35, cp) - 0.2));
   else if (!foot.tram) {
     const sx = Math.sin(footCam.yaw) * cp, sz = Math.cos(footCam.yaw) * cp, sy = Math.sin(footCam.pitch);
@@ -137013,7 +137254,7 @@ function footCamStep(dt) {
   }
   if (hf) want.y = Math.min(want.y, hf.y + 2.8);
   {
-    const L = footCam.last || (footCam.last = new THREE76.Vector3().copy(want)), k = tight || hf ? 30 : 12, e = Math.exp(-dt * k);
+    const L = footCam.last || (footCam.last = new THREE76.Vector3().copy(want)), k = tight || hf ? 30 : 12+ads*24, e = Math.exp(-dt * k);
     if (W2.snapCam) {
       W2.snapCam = false;
       camera.position.copy(want);
@@ -137028,8 +137269,9 @@ function footCamStep(dt) {
     L.copy(want);
   }
   camera.lookAt(tx2, ty, tz);
-  if (camera.fov !== 62) {
-    camera.fov = 62;
+  const zoom=62-ads*18;
+  if (camera.fov !== zoom) {
+    camera.fov = zoom;
     camera.updateProjectionMatrix();
   }
   if (camera.near !== 0.1) {
@@ -137162,6 +137404,7 @@ function footBody(dt) {
   }
   const h = foot.body ?? foot.yaw;
   const fpGun = fpv && !foot.swim && !food.held && footWeapon() && !footWeapon().melee && !footWeapon().bomb;
+  if(!fpv && gunReady9() && !foot.lockT && footAiming())aimPitch=-footCam.pitch;
   if (fpGun && !foot.lockT) aimPitch = Math.max(-1, Math.min(0.9, fpPitch()));
   /* lean into the bends at a run */
   {
@@ -142744,6 +142987,10 @@ function footKey(e) {
     return true;
   }
   if (!foot) return false;
+  if((e.code==="KeyT"||e.code==="KeyR")&&gunReady9()){
+    if(!e.repeat)e.code==="KeyT"?aimSwitch9():swapSide9();
+    return true;
+  }
   if (e.code === "Semicolon" && !e.repeat && kissNear()) {
     kissPress();
     return true;
@@ -161433,6 +161680,7 @@ function weatherGround(x, z, y) {
 }
 function frame(now) {
   PF.begin();
+  if(aimControls9&&(!foot||mode!=="world"||paused||vr.presenting)&&!aimControls9.mark.hidden)aimControls9.mark.hidden=true;
   const dt = Math.min(0.05, Math.max(0, (now - last) / 1e3));
   last = now;
   t += dt;
@@ -162253,6 +162501,7 @@ function frame(now) {
     }
     try {
       footBody(dt);
+      if(foot && myWalker && fpOn() && foot.ads9>.001) alignGun9(myWalker.d);
     } catch (e) {
       if (!W2.fbErr) {
         W2.fbErr = 1;
@@ -170990,7 +171239,7 @@ function fpCam(dt) {
   if (posed) _fpE.set(d.g.position.x + Math.sin(h) * 0.1, d.g.position.y + 0.02, d.g.position.z + Math.cos(h) * 0.1);
   else {
     const bob = foot.swim || foot.jy > 0.05 ? 0 : -Math.cos(foot.ph * 2 - 0.7) * (0.011 + 0.012 * Math.min(1, foot.sp / 6)) * Math.min(1, foot.sp / 1.4);
-    _fpE.set(foot.x + Math.sin(h) * 0.12, foot.y + foot.jy + st + 0.02 - (foot.crouch || 0) + bob, foot.z + Math.cos(h) * 0.12);
+    _fpE.set(foot.x + Math.sin(h) * 0.12, foot.y + foot.jy + st + 0.02 - (foot.crouch || 0) + bob*(1-.87*(foot.ads9||0)), foot.z + Math.cos(h) * 0.12);
   }
   if (W2.snapCam || hyp2(camera.position.x - _fpE.x, camera.position.z - _fpE.z) > 2.5) {
     W2.snapCam = false;
@@ -171002,7 +171251,9 @@ function fpCam(dt) {
   }
   const c = Math.cos(p);
   camera.lookAt(camera.position.x + Math.sin(y) * c, camera.position.y + Math.sin(p), camera.position.z + Math.cos(y) * c);
-  const fov = innerWidth < innerHeight ? 82 : 70;
+  const base9=innerWidth<innerHeight?82:70;
+  const scope9=/^(sniper|rifle|dmr)$/.test(pack.eq)||attGet9(attOf9(pack,pack.eq),0)===2;
+  const fov=base9+((scope9?pack.eq==="sniper"?17:25:46)-base9)*(foot.ads9||0);
   if (camera.fov !== fov || camera.near !== 0.05) {
     camera.fov = fov;
     camera.near = 0.05;
@@ -171026,6 +171277,7 @@ function fpUi() {
       fpToggle();
     });
     ui.appendChild(b);
+    aimUi9(ui);
     /* upright phone: in the gap between the map and the health bars. Wider: beside the joystick. Never over the map */
     const st = document.createElement("style");
     st.textContent = ".touch .fui .fb-view{position:absolute;top:auto;right:auto;left:calc(max(18px,env(safe-area-inset-left)) + 154px);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 232px)}@media (max-width:440px){.touch .fui .fb-view{left:auto;right:calc(max(14px,env(safe-area-inset-right)) + 172px)}}@media (min-width:640px){.touch .fui .fb-view{bottom:calc(max(18px,env(safe-area-inset-bottom)) + 4px)}}";
@@ -171040,9 +171292,10 @@ function fpUi() {
     ui.appendChild(dot);
   }
   if (b) b.classList.toggle("on", !!S.footFP);
+  aimHud9();
   const dot = $("#fpDot");
   if (dot) {
-    const v = fpOn() && footWeapon() && !food.held && !foot.swim ? "block" : "none";
+    const v = fpOn() && !gunReady9() && footWeapon() && !food.held && !foot.swim ? "block" : "none";
     if (dot.style.display !== v) dot.style.display = v;
   }
 }
